@@ -872,6 +872,9 @@ fn eager_romaji_sokuon_is_per_stroke_and_opt_in() {
     assert_eq!(s.process("#n").unwrap().output.text.as_str(), "kaltsuta");
     s.reset();
     assert_eq!(s.process("KAtk-").unwrap().output.text.as_str(), "kaltsu");
-    assert_eq!(s.process_override("まっ").unwrap().output.text.as_str(), "maltsu");
+    assert_eq!(
+        s.process_override("まっ").unwrap().output.text.as_str(),
+        "maltsu"
+    );
     assert_eq!(s.process("STNtk-").unwrap().output.text.as_str(), "ltsu");
 }
