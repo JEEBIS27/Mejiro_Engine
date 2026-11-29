@@ -201,6 +201,7 @@ pub const ABSTRACT_MAP: &[(&str, &str)] = &[
     ("N-IU", "なんていう"),
     ("N-N", "なに"),
     ("N-NAU", "なんの"),
+    ("N-TKNA", "ならば"),
     ("NY-NAU", "なんなの"),
     ("S-", "すら"),
     ("SK-", "わけ"),
@@ -3427,6 +3428,7 @@ pub const DESU: &[(&str, &str)] = &[
     ("t", "でした"),
     ("tk", "ですか?"),
 ];
+pub(crate) const FIXED_ENDINGS: &[(&str, &str)] = &[("-TKNA", "ば")];
 pub const ROMAJI: &[(&str, &str)] = &[
     (",", ","),
     ("-", "-"),
@@ -3743,6 +3745,7 @@ mod invariants {
             CONJUGATE_KAMI_MAP,
             CONJUGATE_SIMO_MAP,
             DESU,
+            FIXED_ENDINGS,
             ROMAJI,
             JIS
         );

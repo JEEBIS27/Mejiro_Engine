@@ -906,6 +906,22 @@ fn convert(
         )?;
         return Ok(output);
     }
+    if let Some(ending) = get(FIXED_ENDINGS, raw).copied() {
+        output.push_text(ending)?;
+        output.context = match ending {
+            "ば" => Context::Incomplete,
+            _ => Context::Noun,
+        };
+        ime::mark(
+            trace,
+            0,
+            ending.len(),
+            Kind::FixedKana,
+            output.context,
+            None,
+        )?;
+        return Ok(output);
+    }
     let no_kana = l.consonant.is_empty()
         && l.vowel.is_empty()
         && r.consonant.is_empty()

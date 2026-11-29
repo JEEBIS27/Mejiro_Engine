@@ -14,6 +14,8 @@
 | `K-T` | こと |
 | `K-KAU` | ここ |
 | `N-N` | なに |
+| `-TKNA` | ば（固定かな） |
+| `N-TKNA` | ならば（一般略語） |
 
 物理キーの割り当ては、[Ploverへの導入](installation-plover.md)または[キーボードへの導入](installation-keyboard.md)から確認してください。
 

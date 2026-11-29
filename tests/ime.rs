@@ -4,6 +4,41 @@ use mejiro_engine::{
 };
 
 #[test]
+fn ba_and_naraba_preserve_explicit_sound_and_verb_routes() {
+    use SegmentKind::*;
+
+    let rules = RuleStore::default();
+    for (raw, reading, kind) in [
+        ("-TKNA", "ば", FixedKana),
+        ("N-TKNA", "ならば", GeneralAbbreviation),
+        ("NA-TKNA", "なば", Sound),
+        ("NA-TKNA*", "どなりとばす", Verb),
+    ] {
+        let analysis = analyze(raw, State::default(), true, &rules).unwrap();
+        assert_eq!(analysis.canonical_text.as_str(), reading, "{raw}");
+        assert_eq!(analysis.segments()[0].kind, kind, "{raw}");
+    }
+}
+
+#[cfg(feature = "reverse")]
+#[test]
+fn reverse_finds_ba_and_naraba_strokes() {
+    use mejiro_engine::reverse::{Kind, lookup};
+
+    let rules = RuleStore::default();
+    for (reading, raw) in [("ば", "-TKNA"), ("ならば", "N-TKNA")] {
+        let results = lookup(reading, &[], &rules).unwrap();
+        let candidate = results
+            .all
+            .iter()
+            .find(|candidate| candidate.strokes == raw)
+            .unwrap_or_else(|| panic!("{reading}: {:?}", results.all));
+        assert_eq!(candidate.stroke_count, 1);
+        assert_eq!(candidate.segments[0].kind, Kind::General);
+    }
+}
+
+#[test]
 fn four_ambiguous_sentences_keep_explicit_information() {
     for (first, verb, particle, class) in [
         ("KYI-TKA", "I-Kt", false, VerbClass::Iku),

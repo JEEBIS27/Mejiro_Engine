@@ -3,8 +3,8 @@
 //! runtime dictionary overlays and state carried across strokes.
 use crate::tables::{
     ABSTRACT_MAP, ABSTRACT_MAP_LEFT, ABSTRACT_MAP_RIGHT, CONSONANTS, DEMONSTRATIVES,
-    EXCEPTION_KANA, MINOR_DIPHTHONGS, PARTICLE_KEY_LIST, VERB_MAP, demonstrative_direct,
-    demonstrative_left,
+    EXCEPTION_KANA, FIXED_ENDINGS, MINOR_DIPHTHONGS, PARTICLE_KEY_LIST, VERB_MAP,
+    demonstrative_direct, demonstrative_left,
 };
 use crate::{Request, RuleKind, RuleStore, State, Stroke, translate_with_rules};
 use std::collections::BTreeSet;
@@ -233,6 +233,9 @@ fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
             }
         }
     }
+    for (key, _) in FIXED_ENDINGS {
+        raw.insert((*key).into());
+    }
     let demonstrative_left_keys: Vec<_> = DEMONSTRATIVES
         .iter()
         .flat_map(|(root, family)| {
@@ -337,6 +340,9 @@ fn classify(raw: &str, rules: &RuleStore) -> Kind {
     };
     let l = s.left;
     let r = s.right;
+    if FIXED_ENDINGS.iter().any(|(key, _)| *key == raw) {
+        return Kind::General;
+    }
     if l.consonant.is_empty() && l.vowel.is_empty() && r.consonant.is_empty() && r.vowel.is_empty()
     {
         return Kind::Particle;
