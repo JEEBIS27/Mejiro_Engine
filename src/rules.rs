@@ -414,6 +414,40 @@ fn observed_registered(
     let boundary = text.as_str().starts_with(stem).then_some(stem.len());
     observed_verb(text, class, boundary, i, trace)
 }
+fn observed_builtin_verb(
+    key: &str,
+    entry: &[&str],
+    i: usize,
+    suffix: &str,
+    trace: &mut Option<&mut Trace>,
+) -> Result<Text> {
+    if !matches!(key, "SAU-" | "TNAU-") {
+        return observed_registered(entry[0], entry[1], i, suffix, trace);
+    }
+    let stem = if key == "SAU-" && suffix == "て" && i == 6 {
+        "そ"
+    } else {
+        entry[0]
+    };
+    observed_fixed_suru(stem, i, suffix, trace)
+}
+fn observed_fixed_suru(
+    stem: &str,
+    i: usize,
+    suffix: &str,
+    trace: &mut Option<&mut Trace>,
+) -> Result<Text> {
+    let text = join(&[stem, SAHEN_LIST[i], suffix])?;
+    ime::mark(
+        trace,
+        0,
+        text.as_str().len(),
+        Kind::FixedKana,
+        Context::Unknown,
+        None,
+    )?;
+    Ok(text)
+}
 fn verb(
     s: &Stroke<'_>,
     key: &str,
@@ -505,7 +539,7 @@ fn verb(
         return Ok(Text::new());
     }
     if let Some((_, entry)) = VERB_MAP.iter().find(|(stroke, _)| *stroke == key) {
-        return observed_registered(entry[0], entry[1], i, suffix, trace);
+        return observed_builtin_verb(key, entry, i, suffix, trace);
     }
     if s.right.vowel == "IU" && s.right.consonant.is_empty() {
         let tail = conjugate(CONJUGATE_GODAN_MAP, "w", i, suffix, false)?;
@@ -518,6 +552,9 @@ fn verb(
         );
     }
     if right.is_empty() {
+        if matches!(key, "KIAU-" | "SIAU-" | "TNIAU-") {
+            return observed_fixed_suru(left, i, suffix, trace);
+        }
         return observed_verb(
             join(&[left, SAHEN_LIST[i], suffix])?,
             Some(Class::Suru),
@@ -1234,7 +1271,7 @@ fn one_hand(
                 )?;
                 class = None;
             } else if let Some(entry) = builtin {
-                output.text = observed_registered(entry[0], entry[1], i, suffix, &mut trace)?;
+                output.text = observed_builtin_verb(key.as_str(), entry, i, suffix, &mut trace)?;
                 class = None;
             } else if h.vowel.is_empty()
                 && !h.consonant.is_empty()

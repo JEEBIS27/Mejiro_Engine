@@ -43,6 +43,72 @@ fn four_ambiguous_sentences_keep_explicit_information() {
 }
 
 #[test]
+fn demonstrative_verb_shortcuts_are_fixed_kana_in_both_and_one_hand_modes() {
+    let rules = RuleStore::new();
+    for (keys, particle, expected) in [
+        ("SAU", "", "そうする"),
+        ("SAU", "ntk", "そして"),
+        ("SAU", "t", "そうした"),
+        ("SAU", "n", "そうしない"),
+        ("TNAU", "", "どうする"),
+        ("TNAU", "ntk", "どうして"),
+        ("TNAU", "t", "どうした"),
+    ] {
+        for (input_mode, stroke) in [
+            (InputMode::Both, format!("{keys}-{particle}*")),
+            (InputMode::Left, format!("#{keys}{particle}-")),
+            (InputMode::Right, format!("-{keys}{particle}*")),
+        ] {
+            let mut state = State::default();
+            state.input_mode = input_mode;
+            let analysis = analyze(&stroke, state, true, &rules).unwrap();
+            assert_eq!(
+                analysis.translation.output.text.as_str(),
+                expected,
+                "{stroke}"
+            );
+            assert_eq!(analysis.canonical_text.as_str(), expected, "{stroke}");
+            let [segment] = analysis.segments() else {
+                panic!("{stroke}: {:?}", analysis.segments());
+            };
+            assert_eq!(segment.kind, SegmentKind::FixedKana, "{stroke}");
+            assert_eq!(
+                (segment.start, segment.end),
+                (0, expected.len()),
+                "{stroke}"
+            );
+        }
+    }
+}
+
+#[test]
+fn demonstrative_suru_generated_by_iau_is_fixed_kana() {
+    let rules = RuleStore::new();
+    for (stroke, reading, kind) in [
+        ("KIAU-*", "こうする", SegmentKind::FixedKana),
+        ("KIAU-t*", "こうした", SegmentKind::FixedKana),
+        ("SIAU-*", "そうする", SegmentKind::FixedKana),
+        ("SIAU-ntk*", "そうして", SegmentKind::FixedKana),
+        ("TNIAU-*", "どうする", SegmentKind::FixedKana),
+        ("TNIAU-ntk*", "どうして", SegmentKind::FixedKana),
+        ("TNIAUn-*", "どうしている", SegmentKind::FixedKana),
+        (
+            "TNIAU-KAU*",
+            "どうしたこと",
+            SegmentKind::GeneralAbbreviation,
+        ),
+        ("TAU-SU*", "とする", SegmentKind::Verb),
+    ] {
+        let analysis = analyze(stroke, State::default(), true, &rules).unwrap();
+        assert_eq!(analysis.canonical_text.as_str(), reading, "{stroke}");
+        let [segment] = analysis.segments() else {
+            panic!("{stroke}: {:?}", analysis.segments());
+        };
+        assert_eq!(segment.kind, kind, "{stroke}");
+    }
+}
+
+#[test]
 fn observed_translation_preserves_existing_outputs_states_and_requests() {
     let rules = RuleStore::new();
     for input_mode in [InputMode::Both, InputMode::Left, InputMode::Right] {
