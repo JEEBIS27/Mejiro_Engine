@@ -95,6 +95,17 @@ fn general_and_verb_rules_use_grammar_and_inflection() {
 }
 
 #[test]
+fn direct_general_override_takes_precedence_over_builtin_reading() {
+    let mut session = Session::<2>::new();
+    session
+        .set_rule(RuleKind::General, "N-", "なに", "", Context::IndefiniteNoun)
+        .unwrap();
+    assert_eq!(text(&session, "Ntk-"), "なにで");
+    session.clear_rule(RuleKind::General, "N-").unwrap();
+    assert_eq!(text(&session, "Ntk-"), "なんで");
+}
+
+#[test]
 fn composite_general_parts_can_be_edited() {
     let mut session = Session::<2>::new();
     session

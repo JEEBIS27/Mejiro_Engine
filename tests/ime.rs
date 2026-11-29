@@ -241,3 +241,163 @@ fn grammar_branch_matrix_preserves_translation() {
         }
     }
 }
+
+#[test]
+fn abbreviation_predicates_keep_lexical_and_grammar_spans_separate() {
+    use SegmentKind::*;
+
+    let rules = RuleStore::default();
+    for (raw, expected) in [
+        (
+            "SK-TN",
+            &[("わけ", GeneralAbbreviation), ("です", Copula)][..],
+        ),
+        (
+            "T-TNt",
+            &[("ため", GeneralAbbreviation), ("でした", Copula)],
+        ),
+        ("T-TNA", &[("ただ", GeneralAbbreviation)]),
+        ("N-TN", &[("なん", GeneralAbbreviation), ("です", Copula)]),
+        ("Nn-TN", &[("なん", Particle), ("です", Copula)]),
+        ("NAn-TN", &[("なん", Sound), ("です", Copula)]),
+        ("n-TN", &[("ん", Particle), ("です", Copula)]),
+        ("-SN", &[("じゃない", Copula)]),
+        (
+            "SK-SNt",
+            &[("わけ", GeneralAbbreviation), ("じゃなかった", Copula)],
+        ),
+        (
+            "SK-SNk",
+            &[("わけ", GeneralAbbreviation), ("じゃなく", Copula)],
+        ),
+        (
+            "SNnt-TN",
+            &[
+                ("って", Particle),
+                ("かんじ", GeneralAbbreviation),
+                ("なん", Particle),
+                ("です", Copula),
+            ],
+        ),
+        (
+            "SKnk-SNtk",
+            &[
+                ("いう", Particle),
+                ("わけ", GeneralAbbreviation),
+                ("なん", Particle),
+                ("じゃない？", Copula),
+            ],
+        ),
+    ] {
+        let analysis = analyze(raw, State::default(), true, &rules).unwrap();
+        let text = analysis.canonical_text.as_str();
+        let actual: Vec<_> = analysis
+            .segments()
+            .iter()
+            .map(|span| (&text[span.start..span.end], span.kind))
+            .collect();
+        assert_eq!(actual, expected, "{raw}");
+    }
+}
+
+#[test]
+fn new_abbreviations_preserve_explicit_sound_and_verb_routes() {
+    use SegmentKind::*;
+
+    let rules = RuleStore::default();
+    for (raw, reading, kind) in [
+        ("K-STY", "くらい", GeneralAbbreviation),
+        ("KU-STY", "くらい", Sound),
+        ("KN-STY", "ぐらい", GeneralAbbreviation),
+        ("S-ST", "すら", GeneralAbbreviation),
+        ("SA-STt", "さった", Verb),
+        ("K-SNI", "かんじ", GeneralAbbreviation),
+        ("KAn-SNI", "かんじ", Sound),
+        ("N-ST", "なら", GeneralAbbreviation),
+        ("N-ST*", "なる", Verb),
+        ("NA-ST", "なる", Verb),
+        ("NA-STt", "なった", Verb),
+        ("NA-STA", "なら", Sound),
+        ("N-STA", "ながら", GeneralAbbreviation),
+        ("Y-ST", "より", GeneralAbbreviation),
+        ("YAU-ST", "よる", Verb),
+        ("SK-TA", "あたり", GeneralAbbreviation),
+        ("A-ST", "ある", Verb),
+        ("ST-IU", "っていう", GeneralAbbreviation),
+        ("ST-TI*", "ってきもち", GeneralAbbreviation),
+        ("STA-TI*", "らちる", Verb),
+        ("STIU-STN*", "るいする", Verb),
+        ("-KI*", "きる", Verb),
+        ("SK-KI*", "あのとき", GeneralAbbreviation),
+        ("STN-KI*", "とき", GeneralAbbreviation),
+        ("-SKNI*", "みる", Verb),
+        ("-SKNIU", "み", FixedKana),
+        ("-SKNI", "みる", Verb),
+        ("-SKNIAU", "め", FixedKana),
+        ("-SKNIA", "める", Verb),
+        ("-SKNIA*", "める", Verb),
+        ("-SKNIt*", "みた", Verb),
+        ("-SKNIt", "みた", Verb),
+        ("-It", "いた", Verb),
+        ("-NIAt", "ねた", Verb),
+        ("-NIAt*", "ねた", Verb),
+        ("-KI", "きる", Verb),
+        ("-SYt", "しい", FixedKana),
+        ("SYt-", "しい", Sound),
+        ("-NIAU", "ね", FixedKana),
+        ("-NIA", "ねる", Verb),
+        ("-NYIA", "〈", CommandLiteral),
+        ("-NA", "「", CommandLiteral),
+        ("-NAU", "な", FixedKana),
+        ("STN-NAU*", "の", GeneralAbbreviation),
+        ("-STA", "ら", FixedKana),
+        ("-SA", "さ", FixedKana),
+        ("-YAU", "よ", FixedKana),
+        ("-STI", "り", FixedKana),
+        ("-STI*", "りる", Verb),
+        ("KA-STI*", "かりる", Verb),
+        ("TA-STI*", "たりる", Verb),
+        ("-NIA*", "ねる", Verb),
+        ("-YAU*", "よる", Verb),
+    ] {
+        let analysis = analyze(raw, State::default(), true, &rules).unwrap();
+        assert_eq!(analysis.canonical_text.as_str(), reading, "{raw}");
+        assert_eq!(analysis.segments()[0].kind, kind, "{raw}");
+    }
+}
+
+#[test]
+fn previously_unused_right_hand_chords_stay_empty() {
+    for raw in ["-KAU", "-SKNYI", "-NYIAU"] {
+        let a = analyze(raw, State::default(), true, &RuleStore::default()).unwrap();
+        assert!(a.canonical_text.as_str().is_empty(), "{raw}");
+        assert!(a.segments().is_empty(), "{raw}");
+    }
+}
+
+#[cfg(feature = "reverse")]
+#[test]
+fn reverse_finds_new_abbreviations_predicates_and_fixed_endings() {
+    use mejiro_engine::reverse::{Kind, lookup};
+
+    let rules = RuleStore::default();
+    for (reading, raw) in [
+        ("けれど", "ST-TNAU"),
+        ("わけじゃない", "SK-SN"),
+        ("ね", "-NIAU"),
+        ("なら", "N-ST"),
+    ] {
+        let results = lookup(reading, &[], &rules).unwrap();
+        let candidate = results
+            .all
+            .iter()
+            .find(|candidate| candidate.strokes == raw)
+            .unwrap_or_else(|| panic!("{reading}: {:?}", results.all));
+        assert_eq!(candidate.stroke_count, 1);
+        assert_eq!(candidate.segments[0].kind, Kind::General);
+        if raw == "SK-SN" {
+            assert_eq!(candidate.segments[0].end, 2);
+            assert_eq!(candidate.segments[1].kind, Kind::Particle);
+        }
+    }
+}

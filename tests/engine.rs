@@ -169,6 +169,56 @@ fn direct_nau_general_abbreviations() {
 }
 
 #[test]
+fn general_readings_follow_the_directly_attached_particle() {
+    for (stroke, expected) in [
+        ("S-", "さら"),
+        ("St-", "さらに"),
+        ("St-t", "さらには"),
+        ("St-tk", "さらにも"),
+        ("S-tk", "すらも"),
+        ("Sn-tk", "すらも、"),
+        ("N-", "なに"),
+        ("Nk-", "なんの"),
+        ("Ntk-", "なんで"),
+        ("Nntk-", "なんか"),
+        ("Ntk-t", "なんでは"),
+        ("Nntk-k", "なんかの"),
+        ("N-n", "なんだ"),
+        ("N-k", "なにが"),
+        ("Nnk-", "なにを"),
+        ("N-tk", "なにも"),
+        ("Ntk-N", "なにで"),
+        ("Nntk-N", "なにか"),
+        ("Nk-N", "なにの"),
+        ("STK-", "よう"),
+        ("STKt-", "ように"),
+        ("STKk-k", "ような"),
+        ("STKnk-", "さまを"),
+        ("STNnk-YI*", "ようを"),
+        ("TK-", "ほう"),
+        ("TKt-", "ほうに"),
+        ("TKk-k", "ふうな"),
+        ("TKk-nk", "ふうな、"),
+        ("TK-U", "ふう"),
+        ("TKt-U", "ふうに"),
+        ("S-U", "そう"),
+        ("TN-", "だから"),
+        ("TN-k", "だが"),
+        ("TNn-k", "だが、"),
+        ("TNntk-", "だからか"),
+        ("TKN-", "べき"),
+        ("TKNntk-", "べきか"),
+        ("TKN-n", "べきだ"),
+        ("TKN-tk", "べくも"),
+        ("TKNn-tk", "べくも、"),
+        ("K-TKN", "ことば"),
+    ] {
+        let result = translate(stroke, State::default(), true).unwrap();
+        assert_eq!(result.output.text.as_str(), expected, "{stroke}");
+    }
+}
+
+#[test]
 fn noun_no_in_general_abbreviations_and_after_na() {
     for (stroke, expected) in [
         ("K-NAU*", "こんなの"),
