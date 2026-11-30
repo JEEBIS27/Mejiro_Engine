@@ -136,6 +136,7 @@ impl<T> DelayQueue<T> {
 pub struct DelayedStrokes {
     strokes: [RawStroke; CAPACITY],
     len: usize,
+    flushed_by_enter: bool,
 }
 
 impl DelayedStrokes {
@@ -143,11 +144,17 @@ impl DelayedStrokes {
         Self {
             strokes: [Text::new(); CAPACITY],
             len: 0,
+            flushed_by_enter: false,
         }
     }
 
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &str> {
         self.strokes[..self.len].iter().map(Text::as_str)
+    }
+
+    /// Enter released pending input without sending a host key.
+    pub fn flushed_by_enter(&self) -> bool {
+        self.flushed_by_enter
     }
 
     fn push(&mut self, raw: RawStroke) {
@@ -227,7 +234,10 @@ impl StrokeDelay {
         }
         match delay_disposition(raw, state, &translate(raw, state)?) {
             DelayDisposition::Undo if self.cancel_last() => {}
-            DelayDisposition::Enter if !self.queue.is_empty() => ready = self.flush(),
+            DelayDisposition::Enter if !self.queue.is_empty() => {
+                ready = self.flush();
+                ready.flushed_by_enter = true;
+            }
             DelayDisposition::Text => {
                 if let Some(sent) = self.queue.push(stroke) {
                     ready.push(sent);

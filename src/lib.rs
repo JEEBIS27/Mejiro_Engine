@@ -11,6 +11,7 @@ pub mod reverse;
 
 pub mod ffi;
 pub mod ime;
+pub mod postfix;
 mod tables;
 pub const MACRO_KEYS: &[&str] = &["n", "t", "k", "nt", "nk", "tk", "ntk"];
 mod recording;
