@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
+#define MEJIRO_MAX_STROKE_DELAY 7
 #ifdef __cplusplus
 extern "C" {
 #endif

@@ -2,13 +2,39 @@
 //! target-specific staticlib/panic glue (QMK), without this std crate.
 mod plover;
 mod reverse;
-use mejiro_engine::{State, translate};
+use mejiro_engine::{State, delay_disposition, translate};
 
 use mejiro_engine::ffi::CState as NativeState;
 /// ABI version for adapters to reject incompatible binaries.
 #[unsafe(no_mangle)]
 pub extern "C" fn mejiro_abi_version() -> u32 {
     1
+}
+
+/// Return the core delay disposition for Plover's confirmed-formatting adapter.
+///
+/// # Safety
+/// Stroke bytes and the state pointer must be readable and valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mejiro_plover_delay_kind(
+    stroke: *const u8,
+    stroke_len: usize,
+    state: *const NativeState,
+) -> i32 {
+    if stroke.is_null() || state.is_null() {
+        return -1;
+    }
+    let Ok(raw) = core::str::from_utf8(unsafe { core::slice::from_raw_parts(stroke, stroke_len) })
+    else {
+        return -1;
+    };
+    let Ok(state) = State::try_from(unsafe { *state }) else {
+        return -1;
+    };
+    match translate(raw, state, true) {
+        Ok(translation) => delay_disposition(raw, state, &translation) as i32,
+        Err(_) => -1,
+    }
 }
 
 /// Plover preview including control classification. Formatting history, rather

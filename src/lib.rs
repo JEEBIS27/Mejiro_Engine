@@ -18,6 +18,7 @@ mod render;
 mod rule_store;
 mod rules;
 mod session;
+mod stroke_delay;
 use core::fmt;
 pub use recording::{EXTERNAL_CAPACITY, HidEvent, RecordedEvent};
 pub use render::render;
@@ -27,6 +28,9 @@ pub use rule_store::{
 };
 pub use rules::{Request, Translation, particle, translate, translate_with_rules};
 pub use session::{Event, EventKind, Session};
+pub use stroke_delay::{
+    DelayDisposition, DelayQueue, DelayedStrokes, MAX_STROKE_DELAY, StrokeDelay, delay_disposition,
+};
 use tables::*;
 
 pub const TEXT_CAPACITY: usize = 512;
