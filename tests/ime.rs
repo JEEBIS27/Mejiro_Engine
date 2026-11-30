@@ -475,3 +475,25 @@ fn reverse_finds_new_abbreviations_predicates_and_fixed_endings() {
         }
     }
 }
+
+#[test]
+fn adjective_endings_preserve_their_form_and_provenance() {
+    use mejiro_engine::ime::AdjectiveEnding::{Continuative, Plain};
+
+    let rules = RuleStore::default();
+    for (stroke, expected) in [
+        ("-SY", Some(Plain)),
+        ("-SKIU", Some(Plain)),
+        ("-SI", Some(Continuative)),
+        ("-SIUtk", Some(Continuative)),
+        ("-SYt", Some(Plain)),
+        ("-STIU", None),
+        ("-SKI", None),
+        ("SYt-", None),
+    ] {
+        let analysis = analyze(stroke, State::default(), true, &rules).unwrap();
+        assert_eq!(analysis.adjective_ending(0), expected, "{stroke}");
+        assert_eq!(analysis.adjective_ending(1), None, "{stroke}");
+        assert_eq!(analysis.adjective_ending(usize::MAX), None);
+    }
+}

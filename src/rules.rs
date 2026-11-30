@@ -181,7 +181,7 @@ fn verb_context(left: &str, right: &str, desu: bool) -> Context {
         Context::Incomplete
     }
 }
-pub(crate) fn fixed_ending(key: &str, s: &Stroke<'_>) -> Option<&'static str> {
+pub(crate) fn fixed_ending(key: &str, s: &Stroke<'_>) -> Option<FixedEnding> {
     if !s.hyphen || s.hash || s.star {
         return None;
     }
@@ -220,13 +220,12 @@ fn general_abbreviation(
             entry.value.as_str(),
             Some(entry.context),
         )
-    } else if let Some(word) = ending {
-        let context = match word {
-            "い" | "しい" => Context::Nominalizable,
-            "な" | "ね" | "よ" | "しく" | "ば" => Context::Incomplete,
-            _ => Context::Noun,
-        };
-        (Text::of(word)?, word, Some(context))
+    } else if let Some(ending) = ending {
+        (
+            Text::of(ending.reading)?,
+            ending.reading,
+            Some(ending.context),
+        )
     } else if let Some(word) = builtin {
         (Text::of(word)?, word, None)
     } else if s.star {
@@ -331,18 +330,18 @@ fn general_abbreviation(
         attached_context(left, right, &p, context)
     };
     output.push_text(reading)?;
-    ime::mark(
-        trace,
-        0,
-        reading.len(),
-        if ending.is_some() {
-            Kind::FixedKana
-        } else {
-            Kind::GeneralAbbreviation
-        },
-        context,
-        None,
-    )?;
+    if let Some(ending) = ending {
+        ime::mark_fixed_ending(trace, reading.len(), context, ending.adjective)?;
+    } else {
+        ime::mark(
+            trace,
+            0,
+            reading.len(),
+            Kind::GeneralAbbreviation,
+            context,
+            None,
+        )?;
+    }
     if nominalize {
         push_predicate_segment(&mut output, trace, "の", Kind::Particle, Context::Noun)?;
     }

@@ -3517,21 +3517,53 @@ pub(crate) const JA_NAI: &[(&str, &str)] = &[
     ("tk", "じゃない？"),
 ];
 // Two-hand general abbreviations that keep their reading as kana in the IME.
-pub(crate) const FIXED_ENDINGS: &[(&str, &str)] = &[
-    ("-NAU", "な"),
-    ("-NIAU", "ね"),
-    ("-SA", "さ"),
-    ("-SI", "しく"),
-    ("-SIU", "しく"),
-    ("-SKIU", "い"),
-    ("-SKNIAU", "め"),
-    ("-SKNIU", "み"),
-    ("-STA", "ら"),
-    ("-STIU", "り"),
-    ("-SY", "しい"),
-    ("-TKNA", "ば"),
-    ("-YAU", "よ"),
-];
+#[derive(Clone, Copy)]
+pub(crate) struct FixedEnding {
+    pub reading: &'static str,
+    pub context: crate::Context,
+    pub adjective: Option<crate::ime::AdjectiveEnding>,
+}
+impl FixedEnding {
+    const fn fixed(reading: &'static str, context: crate::Context) -> Self {
+        Self {
+            reading,
+            context,
+            adjective: None,
+        }
+    }
+
+    const fn adjective(reading: &'static str, form: crate::ime::AdjectiveEnding) -> Self {
+        let context = match form {
+            crate::ime::AdjectiveEnding::Plain => crate::Context::Nominalizable,
+            crate::ime::AdjectiveEnding::Continuative => crate::Context::Incomplete,
+        };
+        Self {
+            reading,
+            context,
+            adjective: Some(form),
+        }
+    }
+}
+
+pub(crate) const FIXED_ENDINGS: &[(&str, FixedEnding)] = {
+    use crate::Context::{Incomplete, Noun};
+    use crate::ime::AdjectiveEnding::{Continuative, Plain};
+    &[
+        ("-NAU", FixedEnding::fixed("な", Incomplete)),
+        ("-NIAU", FixedEnding::fixed("ね", Incomplete)),
+        ("-SA", FixedEnding::fixed("さ", Noun)),
+        ("-SI", FixedEnding::adjective("しく", Continuative)),
+        ("-SIU", FixedEnding::adjective("しく", Continuative)),
+        ("-SKIU", FixedEnding::adjective("い", Plain)),
+        ("-SKNIAU", FixedEnding::fixed("め", Noun)),
+        ("-SKNIU", FixedEnding::fixed("み", Noun)),
+        ("-STA", FixedEnding::fixed("ら", Noun)),
+        ("-STIU", FixedEnding::fixed("り", Noun)),
+        ("-SY", FixedEnding::adjective("しい", Plain)),
+        ("-TKNA", FixedEnding::fixed("ば", Incomplete)),
+        ("-YAU", FixedEnding::fixed("よ", Incomplete)),
+    ]
+};
 pub const ROMAJI: &[(&str, &str)] = &[
     (",", ","),
     ("-", "-"),
