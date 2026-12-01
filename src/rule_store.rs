@@ -148,8 +148,11 @@ impl RuleStore {
             return Err(Error::InvalidState);
         }
         let row = if kind == RuleKind::Verb {
-            let conjugation = Conjugation::from_legacy_row(value, row).ok_or(Error::InvalidState)?;
-            conjugation.registered_prefix(value).ok_or(Error::InvalidState)?;
+            let conjugation =
+                Conjugation::from_legacy_row(value, row).ok_or(Error::InvalidState)?;
+            conjugation
+                .registered_prefix(value)
+                .ok_or(Error::InvalidState)?;
             conjugation.registration_row()
         } else if row.is_empty() {
             row

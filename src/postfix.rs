@@ -1,6 +1,7 @@
 //! Allocation-free connection of consecutive Mejiro grammatical strokes.
 use crate::{
-    InputMode, Mode, Result, RuleStore, State, Stroke, Text, conjugation::Conjugation,
+    InputMode, Mode, Result, RuleStore, State, Stroke, Text,
+    conjugation::Conjugation,
     ime::{self, AdjectiveEnding, SegmentKind, VerbClass, VerbInfo},
     tables::*,
 };

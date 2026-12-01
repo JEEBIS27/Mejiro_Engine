@@ -517,7 +517,9 @@ fn conjugate(
     Ok(text)
 }
 fn registered_verb(stem: &str, conjugation: Conjugation, i: usize, suffix: &str) -> Result<Text> {
-    let prefix = conjugation.registered_prefix(stem).ok_or(Error::InvalidStroke)?;
+    let prefix = conjugation
+        .registered_prefix(stem)
+        .ok_or(Error::InvalidStroke)?;
     conjugation.inflect(prefix, i, suffix)
 }
 fn observed_verb(
@@ -590,7 +592,11 @@ fn observed_fixed_suru(
         text.as_str().len(),
         Kind::FixedKana,
         Context::Unknown,
-        Some(VerbInfo { class: Some(Class::Suru), stem_bytes: Some(stem.len()), form: i as u8 }),
+        Some(VerbInfo {
+            class: Some(Class::Suru),
+            stem_bytes: Some(stem.len()),
+            form: i as u8,
+        }),
     )?;
     Ok(text)
 }
@@ -1481,7 +1487,12 @@ mod verb_tests {
         for (index, &(key, entry)) in VERB_MAP.iter().enumerate() {
             assert_eq!(entry.len(), 2);
             assert!(!VERB_MAP[..index].iter().any(|(other, _)| *other == key));
-            assert!(Conjugation::from_row(entry[1]).and_then(|row| row.registered_prefix(entry[0])).is_some(), "invalid row: {key}");
+            assert!(
+                Conjugation::from_row(entry[1])
+                    .and_then(|row| row.registered_prefix(entry[0]))
+                    .is_some(),
+                "invalid row: {key}"
+            );
         }
         for pair in VERB_MAP.windows(2) {
             let a = stroke_order(pair[0].0);
