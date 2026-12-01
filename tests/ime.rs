@@ -10,7 +10,7 @@ fn ba_and_naraba_preserve_explicit_sound_and_verb_routes() {
     let rules = RuleStore::default();
     for (raw, reading, kind) in [
         ("-TKNA", "ば", FixedKana),
-        ("N-TKNA", "ならば", GeneralAbbreviation),
+        ("N-TKN", "ならば", GeneralAbbreviation),
         ("NA-TKNA", "なば", Sound),
         ("NA-TKNA*", "どなりとばす", Verb),
     ] {
@@ -26,7 +26,7 @@ fn reverse_finds_ba_and_naraba_strokes() {
     use mejiro_engine::reverse::{Kind, lookup};
 
     let rules = RuleStore::default();
-    for (reading, raw) in [("ば", "-TKNA"), ("ならば", "N-TKNA")] {
+    for (reading, raw) in [("ば", "-TKNA"), ("ならば", "N-TKN")] {
         let results = lookup(reading, &[], &rules).unwrap();
         let candidate = results
             .all
@@ -309,6 +309,10 @@ fn new_abbreviations_preserve_explicit_sound_and_verb_routes() {
         ("K-STY", "くらい", GeneralAbbreviation),
         ("KU-STY", "くらい", Sound),
         ("KN-STY", "ぐらい", GeneralAbbreviation),
+        ("S-K", "しか", GeneralAbbreviation),
+        ("S-K*", "さく", Verb),
+        ("SA-K", "さく", Verb),
+        ("S-KI", "さき", GeneralAbbreviation),
         ("S-ST", "すら", GeneralAbbreviation),
         ("SA-STt", "さった", Verb),
         ("K-SNI", "かんじ", GeneralAbbreviation),
@@ -319,6 +323,9 @@ fn new_abbreviations_preserve_explicit_sound_and_verb_routes() {
         ("NA-STt", "なった", Verb),
         ("NA-STA", "なら", Sound),
         ("N-STA", "ながら", GeneralAbbreviation),
+        ("T-TKN", "たとえば", GeneralAbbreviation),
+        ("T-TKNI", "たび", GeneralAbbreviation),
+        ("Tt-TKNt", "たとえばには", GeneralAbbreviation),
         ("Y-ST", "より", GeneralAbbreviation),
         ("YAU-ST", "よる", Verb),
         ("SK-TA", "あたり", GeneralAbbreviation),
@@ -342,7 +349,14 @@ fn new_abbreviations_preserve_explicit_sound_and_verb_routes() {
         ("-NIAt", "ねた", Verb),
         ("-NIAt*", "ねた", Verb),
         ("-KI", "きる", Verb),
-        ("-SYt", "しい", FixedKana),
+        ("-SY", "しい", FixedKana),
+        ("-SI", "しく", FixedKana),
+        ("-SIU", "しく", FixedKana),
+        ("-SI*", "しる", Verb),
+        ("-SKIU", "い", FixedKana),
+        ("-SKI", "いる", Verb),
+        ("-SKI*", "いる", Verb),
+        ("SKI-", "うぃ", Sound),
         ("SYt-", "しい", Sound),
         ("-NIAU", "ね", FixedKana),
         ("-NIA", "ねる", Verb),
@@ -353,7 +367,8 @@ fn new_abbreviations_preserve_explicit_sound_and_verb_routes() {
         ("-STA", "ら", FixedKana),
         ("-SA", "さ", FixedKana),
         ("-YAU", "よ", FixedKana),
-        ("-STI", "り", FixedKana),
+        ("-STIU", "り", FixedKana),
+        ("-STI", "りる", Verb),
         ("-STI*", "りる", Verb),
         ("KA-STI*", "かりる", Verb),
         ("TA-STI*", "たりる", Verb),
@@ -367,7 +382,56 @@ fn new_abbreviations_preserve_explicit_sound_and_verb_routes() {
 }
 
 #[test]
-fn previously_unused_right_hand_chords_stay_empty() {
+fn fixed_endings_take_particles_and_nominalized_copulas() {
+    use SegmentKind::*;
+
+    let rules = RuleStore::default();
+    for (raw, expected) in [
+        (
+            "k-SYt",
+            [("しい", FixedKana), ("のは", Particle)].as_slice(),
+        ),
+        ("k-SY", &[("しい", FixedKana), ("の", Particle)]),
+        ("k-SKIUt", &[("い", FixedKana), ("のは", Particle)]),
+        ("k-SKIUk", &[("い", FixedKana), ("のが", Particle)]),
+        ("-SYt", &[("しい", FixedKana), ("は", Particle)]),
+        ("k-SYnt", &[("しい", FixedKana), ("のは、", Particle)]),
+        ("-NIAUnt", &[("ね", FixedKana), ("。", Particle)]),
+        ("-SIUk", &[("しく", FixedKana), ("が", Particle)]),
+        ("-SItk", &[("しく", FixedKana), ("も", Particle)]),
+        ("-SIUtk", &[("しく", FixedKana), ("も", Particle)]),
+        ("-STIUt", &[("り", FixedKana), ("は", Particle)]),
+        (
+            "n-SY",
+            &[("しい", FixedKana), ("の", Particle), ("だ", Copula)],
+        ),
+        (
+            "-SYn",
+            &[("しい", FixedKana), ("の", Particle), ("である", Copula)],
+        ),
+        (
+            "n-SYn",
+            &[("しい", FixedKana), ("の", Particle), ("だった", Copula)],
+        ),
+        (
+            "n-SKNIAU",
+            &[("め", FixedKana), ("の", Particle), ("だ", Copula)],
+        ),
+    ] {
+        let analysis = analyze(raw, State::default(), true, &rules).unwrap();
+        assert!(analysis.translation.output.operations().is_empty(), "{raw}");
+        let text = analysis.canonical_text.as_str();
+        let actual: Vec<_> = analysis
+            .segments()
+            .iter()
+            .map(|span| (&text[span.start..span.end], span.kind))
+            .collect();
+        assert_eq!(actual, expected, "{raw}");
+    }
+}
+
+#[test]
+fn unassigned_right_hand_chords_stay_empty() {
     for raw in ["-KAU", "-SKNYI", "-NYIAU"] {
         let a = analyze(raw, State::default(), true, &RuleStore::default()).unwrap();
         assert!(a.canonical_text.as_str().is_empty(), "{raw}");
@@ -385,7 +449,14 @@ fn reverse_finds_new_abbreviations_predicates_and_fixed_endings() {
         ("けれど", "ST-TNAU"),
         ("わけじゃない", "SK-SN"),
         ("ね", "-NIAU"),
+        ("ね。", "-NIAUnt"),
+        ("しいの", "k-SY"),
+        ("しいのは", "k-SYt"),
+        ("しいのだ", "n-SY"),
+        ("い", "-SKIU"),
+        ("しく", "-SI"),
         ("なら", "N-ST"),
+        ("たとえば", "T-TKN"),
     ] {
         let results = lookup(reading, &[], &rules).unwrap();
         let candidate = results
@@ -395,9 +466,34 @@ fn reverse_finds_new_abbreviations_predicates_and_fixed_endings() {
             .unwrap_or_else(|| panic!("{reading}: {:?}", results.all));
         assert_eq!(candidate.stroke_count, 1);
         assert_eq!(candidate.segments[0].kind, Kind::General);
-        if raw == "SK-SN" {
-            assert_eq!(candidate.segments[0].end, 2);
+        if matches!(raw, "SK-SN" | "-NIAUnt" | "k-SY" | "k-SYt" | "n-SY") {
+            assert_eq!(
+                candidate.segments[0].end,
+                if raw == "-NIAUnt" { 1 } else { 2 }
+            );
             assert_eq!(candidate.segments[1].kind, Kind::Particle);
         }
+    }
+}
+
+#[test]
+fn adjective_endings_preserve_their_form_and_provenance() {
+    use mejiro_engine::ime::AdjectiveEnding::{Continuative, Plain};
+
+    let rules = RuleStore::default();
+    for (stroke, expected) in [
+        ("-SY", Some(Plain)),
+        ("-SKIU", Some(Plain)),
+        ("-SI", Some(Continuative)),
+        ("-SIUtk", Some(Continuative)),
+        ("-SYt", Some(Plain)),
+        ("-STIU", None),
+        ("-SKI", None),
+        ("SYt-", None),
+    ] {
+        let analysis = analyze(stroke, State::default(), true, &rules).unwrap();
+        assert_eq!(analysis.adjective_ending(0), expected, "{stroke}");
+        assert_eq!(analysis.adjective_ending(1), None, "{stroke}");
+        assert_eq!(analysis.adjective_ending(usize::MAX), None);
     }
 }
