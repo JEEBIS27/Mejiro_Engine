@@ -222,6 +222,17 @@ pub(crate) fn capture(trace: &mut Option<&mut Trace>, text: &Text) {
         t.capture(text);
     }
 }
+/// Whether the stroke spells the particle と and a form of する without
+/// the registered stem of 賭する (TAU-SU*).
+pub fn is_phonetic_to_suru(raw: &str) -> bool {
+    crate::Stroke::parse(raw).is_ok_and(|stroke| {
+        stroke.star
+            && !stroke.hash
+            && stroke.hyphen
+            && stroke.kana_key().is_ok_and(|key| key.as_str() == "TAU-")
+    })
+}
+
 /// Same rules/state transition as `translate_with_rules`, plus information
 /// emitted by the successful rule branches. Does not mutate a Session.
 pub fn analyze(

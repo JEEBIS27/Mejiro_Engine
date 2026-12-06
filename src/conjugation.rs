@@ -1,6 +1,98 @@
 //! Verb inflection shared by stroke translation and dictionary adapters.
-pub use crate::tables::AUXILIARIES;
-use crate::{Error, Result, Text, get, ime::VerbClass, tables::*};
+pub use crate::tables::{AUXILIARIES, HASH_AUXILIARIES};
+use crate::{Error, InputMode, Result, Stroke, Text, get, ime::VerbClass, tables::*};
+
+/// A polite auxiliary at the end of a grammatical stroke. Recognize the
+/// emitted suffix, so a lexical verb such as さます keeps its own paradigm.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PoliteForm {
+    Present,
+    Negative,
+    Past,
+    NegativePast,
+    Continuative,
+}
+
+impl PoliteForm {
+    pub fn from_suffix(suffix: &str) -> Option<Self> {
+        [
+            Self::NegativePast,
+            Self::Negative,
+            Self::Past,
+            Self::Present,
+            Self::Continuative,
+        ]
+        .into_iter()
+        .find(|form| suffix.ends_with(form.ending()))
+    }
+
+    fn ending(self) -> &'static str {
+        match self {
+            Self::Present => "ます",
+            Self::Negative => "ません",
+            Self::Past => "ました",
+            Self::NegativePast => "ませんでした",
+            Self::Continuative => "まし",
+        }
+    }
+
+    /// Split the previous reading at the polite auxiliary and inflect that
+    /// auxiliary. All earlier auxiliaries and their sound changes survive.
+    pub fn attach<'a>(
+        self,
+        previous: &'a str,
+        form: usize,
+        suffix: &str,
+    ) -> Option<(&'a str, &'static str)> {
+        use PoliteForm::*;
+        let ending = match (self, form, suffix) {
+            (Present | Continuative, 6, "た") => "ました",
+            (Present, 0, "ない") => "ません",
+            (Present, 0, "なかった") | (Negative, 6, "た") | (Past, 0, "ない") => "ませんでした",
+            (Present | Continuative, 6, "て") => "まして",
+            (Negative, 6, "て") => "ませんで",
+            (Present | Continuative | Past, 6, "たら") => "ましたら",
+            (Present | Continuative | Past, 6, "たり") => "ましたり",
+            (Negative | NegativePast, 6, "たり") => "ませんでしたり",
+            (Negative | NegativePast, 6, "たら") | (Present, 0, "なかったら") => "ませんでしたら",
+            (Present, 7, "") | (Present, 4, "ましょう") => "ましょう",
+            (Present, 8, "ば") => "ますれば",
+            (Present, 10, "") => "ませ",
+            (Present, 4, "") => "まし",
+            _ => return None,
+        };
+        Some((previous.strip_suffix(self.ending())?, ending))
+    }
+}
+
+/// Select the ending used for a stroke, including its number-bar variant.
+pub fn stroke_ending(stroke: &Stroke<'_>, mode: InputMode) -> Option<(usize, &'static str)> {
+    let index = |p| PARTICLE_KEY_LIST.iter().position(|&value| value == p);
+    let empty = |hand: crate::Hand<'_>| {
+        hand.consonant.is_empty() && hand.vowel.is_empty() && hand.particle.is_empty()
+    };
+    match mode {
+        InputMode::Left if empty(stroke.right) && !stroke.star => {
+            LEGACY_AUXILIARIES.get(index(stroke.left.particle)?).copied()
+        }
+        InputMode::Right if empty(stroke.left) && !stroke.hash => {
+            LEGACY_AUXILIARIES.get(index(stroke.right.particle)?).copied()
+        }
+        _ => {
+            let endings = if stroke.hash { HASH_AUXILIARIES } else { AUXILIARIES };
+            endings.get(index(stroke.left.particle)? * 8 + index(stroke.right.particle)?).copied()
+        }
+    }
+}
+
+pub(crate) fn voiced_suffix(suffix: &str) -> Option<(&str, &str)> {
+    for (plain, voiced) in [("て", "で"), ("た", "だ"), ("ちゃ", "じゃ"), ("ちま", "じま"), ("と", "ど")] {
+        if let Some(rest) = suffix.strip_prefix(plain) {
+            return Some((voiced, rest));
+        }
+    }
+    None
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Conjugation {
@@ -86,7 +178,6 @@ impl Conjugation {
         let conjugation = Self::for_class(class, vowel)?;
         let stem = lemma.strip_suffix(conjugation.dictionary_tail())?;
         if match class {
-            VerbClass::Aru => !stem.is_empty(),
             VerbClass::Yuku => !stem.ends_with('ゆ'),
             VerbClass::Kureru => !stem.ends_with('く'),
             _ => false,
@@ -175,6 +266,10 @@ impl Conjugation {
         use VerbClass::*;
         let honorific_masu = matches!(suffix, "ます" | "ました" | "ません" | "ましょう");
         match (self.class, form) {
+            (Suru | SuruSa, 8) if suffix == "ゃ" => Some("すり"),
+            (Kuru, 8) if suffix == "ゃ" => Some("くり"),
+            (IchidanUpper | IchidanLower, 8) if suffix == "ゃ" => self.forms.get(8).copied(),
+            (_, 8) if suffix == "ゃ" => self.forms.get(4).copied(),
             (GodanRHonorific, 4) if honorific_masu => Some("い"),
             (GodanRHonorific, 10) => Some("い"),
             (GodanKSokuon, 6) => Some("っ"),
@@ -182,6 +277,7 @@ impl Conjugation {
             (Kureru, 10) => Some("れ"),
             (SuruSa, 0) => Some("さ"),
             (SuruSa, 9) => Some("せ"),
+            (_, 10) if self.forms.len() == 10 => self.forms.get(8).copied(),
             _ => self.forms.get(form).copied(),
         }
     }
@@ -192,19 +288,34 @@ impl Conjugation {
         form: usize,
         suffix: &'a str,
     ) -> Option<[&'a str; 4]> {
-        let base = self.base(form, suffix)?;
+        if (form, suffix) == (10, "よ") {
+            let (base, suffix) = match self.class {
+                VerbClass::Suru | VerbClass::SuruSa => ("せ", "よ"),
+                VerbClass::Kuru => ("こ", "よ"),
+                VerbClass::IchidanUpper | VerbClass::IchidanLower | VerbClass::Kureru =>
+                    (self.base(4, "")?, "よ"),
+                _ => (self.base(10, "")?, ""),
+            };
+            return Some([prefix, base, "", suffix]);
+        }
+        let (base_form, suffix) = match (self.class, form, suffix) {
+            (VerbClass::IchidanUpper | VerbClass::IchidanLower | VerbClass::Kuru, 9, "られる") => (4, "られる"),
+            (_, 9, "られる") => (9, "る"),
+            (VerbClass::IchidanUpper | VerbClass::IchidanLower | VerbClass::Kuru | VerbClass::Suru | VerbClass::SuruSa, 0, "される") => (2, "せられる"),
+            _ => (form, suffix),
+        };
+        let base = match (self.class, form, suffix) {
+            (VerbClass::Kuru, 9, "られる") => "こ",
+            _ => self.base(base_form, suffix)?,
+        };
         if form == 6
             && matches!(
                 self.class,
                 VerbClass::GodanG | VerbClass::GodanN | VerbClass::GodanB | VerbClass::GodanM
             )
+            && let Some((voiced, rest)) = voiced_suffix(suffix)
         {
-            if let Some(rest) = suffix.strip_prefix('て') {
-                return Some([prefix, base, "で", rest]);
-            }
-            if let Some(rest) = suffix.strip_prefix('た') {
-                return Some([prefix, base, "だ", rest]);
-            }
+            return Some([prefix, base, voiced, rest]);
         }
         Some([prefix, base, "", suffix])
     }

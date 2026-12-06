@@ -1,7 +1,9 @@
 use mejiro_engine::{Event, EventKind, Session};
 
 fn input(session: &mut Session, stroke: &str) -> Event {
-    let event = session.process(stroke).unwrap();
+    let event = session
+        .process(stroke)
+        .unwrap_or_else(|error| panic!("{stroke}: {error:?}"));
     if let Some(ticket) = event.ticket.filter(|_| !event.output.is_empty()) {
         let units = event.inserted_units.map_or_else(
             || event.output.text.as_str().chars().count() as u32,
@@ -25,7 +27,30 @@ fn apply(text: &mut String, event: Event) {
 fn composes_known_grammar_and_default_te_form() {
     for (strokes, expected) in [
         (&["TKA-NA*", "n-n*"][..], "はなしていない"),
-        (&["TKAk-NA*", "t-tk*"], "はなさせられました"),
+        (&["TKA-NA*", "nt-t*", "ntk-*"], "はなしたく"),
+        (&["TKAt-NAk*", "-tk*"], "おはなしになりました"),
+        (&["#TKAt-NAk*", "-tk*"], "おはなししました"),
+        (&["#TKAt-NAntk*"], "おはなしください"),
+        (&["TKA-NA*", "nt-t*", "ntk-*", "-n*"], "はなしたくない"),
+        (&["TKA-NA*", "#-nt*"], "はなさなくて"),
+        (&["TKA-NA*", "#-ntk*"], "はなさないで"),
+        (&["TKA-NA*", "#nk-n*", "-t*"], "はなしといた"),
+        (&["#TKAnk-NA*", "-k*"], "はなしちゃいます"),
+        (&["TKA-NAk*", "-t*"], "はなしました"),
+        (&["TKA-NAk*", "ntk-*", "-t*"], "はなしました"),
+        (&["TKA-NAk*", "ntk-t*"], "はなしますれば"),
+        (&["TKA-NAk*", "#ntk-ntk*"], "はなしませ"),
+        (&["TKA-NAnk*", "-ntk*"], "はなしませんで"),
+        (&["TKA-NAtk*", "#ntk-t*"], "はなしましたら"),
+        (&["TKA-NAk*", "-n*", "-t*"], "はなしませんでした"),
+        (&["TKA-NAk*", "-nt*"], "はなしませんでした"),
+        (&["TKA-NAnk*", "#ntk-t*"], "はなしませんでしたら"),
+        (&["TKA-NAtk*", "-n*"], "はなしましたりはしない"),
+        (&["TKA-NAk*", "-ntk*"], "はなしまして"),
+        (&["TKA-NAk*", "ntk-ntk*"], "はなしましょう"),
+        (&["TKAnk-NA*", "-tk*"], "はなしてしまいました"),
+        (&["#TKAnk-NA*", "-tk*"], "はなしちゃいました"),
+        (&["TKAk-NA*", "t-t*", "-tk*"], "はなさせられました"),
         (&["SKA-KA", "-STn", "-n*"], "わからなくない"),
         (&["-SY", "-n*"], "しくない"),
         (&["-SKIU", "ntk-t*"], "ければ"),
@@ -38,6 +63,314 @@ fn composes_known_grammar_and_default_te_form() {
         (&["TKA-NA*", "TU-TNU*", "-SKI"], "はなしつづけている"),
         (&["TKA-NA*", "NA-ST"], "おはなしになる"),
         (&["TKA-NA*", "NA-STtk"], "おはなしになりました"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for stroke in strokes {
+            apply(&mut text, input(&mut session, stroke));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+}
+
+#[test]
+fn copulas_and_explicit_adjective_endings_take_postfix_forms() {
+    for (strokes, expected) in [
+        (&["-TN", "-t*"][..], "でした"),
+        (&["SK-TN", "-t*"], "わけでした"),
+        (&["-TN", "-n*", "-t*"], "ではありませんでした"),
+        (&["-SN", "-t*"], "だった"),
+        (&["SK-SN", "-n*", "-t*"], "わけじゃなかった"),
+        (&["-SN", "-ntk*"], "で"),
+        (&["-SNn", "ntk-*", "-ntk*"], "じゃなくて"),
+        (&["-SY", "-t*"], "しかった"),
+        (&["-SY", "ntk-*", "-n*", "-t*"], "しくなかった"),
+        (&["-SKIU", "-ntk*"], "くて"),
+        (&["-SKIU", "ntk-t*"], "ければ"),
+        (&["-SKIU", "nt-k*"], "そう"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for stroke in strokes {
+            apply(&mut text, input(&mut session, stroke));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+}
+
+#[test]
+fn fixed_endings_apply_conditional_and_listing_to_grammatical_tails() {
+    for (strokes, expected) in [
+        (&["-TKNA"][..], "ば"),
+        (&["-STA"], "ら"),
+        (&["-STIU"], "り"),
+        (&["TKA-NA*", "-TKNA"], "はなせば"),
+        (&["TKA-NA*", "-STA"], "はなしたら"),
+        (&["TKA-NAt*", "-STIU"], "はなしたり"),
+        (&["YAU-KNU*", "-STIU"], "およいだり"),
+        (&["-SY", "-TKNA"], "しければ"),
+        (&["-SY", "-STA"], "しかったら"),
+        (&["-SY", "-STA", "-TKNA"], "しかったらば"),
+        (&["-SY", "-t*", "-STA", "-TKNA"], "しかったらば"),
+        (&["-SY", "-STIU"], "しかったり"),
+        (&["-SI", "-TKNA"], "しければ"),
+        (&["-SIU", "-STA"], "しかったら"),
+        (&["-SKIU", "-STA"], "かったら"),
+        (&["-SN", "-STA"], "だったら"),
+        (&["-SNn", "-STIU"], "じゃなかったり"),
+        (&["#TKAnk-NA*", "-STA"], "はなしちゃったら"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for stroke in strokes {
+            apply(&mut text, input(&mut session, stroke));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+}
+
+#[test]
+fn new_verb_derivations_keep_their_own_conjugation() {
+    for (strokes, expected) in [
+        (&["#TKAn-NAnk*", "-t*"][..], "はなしてった"),
+        (&["TKAn-NAnt*", "-n*"], "はなしてこない"),
+        (&["TKAt-NAnt*", "-t*"], "はなしていただいた"),
+        (&["#TKAt-NAnt*", "-t*"], "はなしてもらった"),
+        (&["TKAnt-NAtk*", "-n*"], "はなしすぎない"),
+        (&["#TKAnt-NAn*", "-TKNA"], "はなしづらければ"),
+        (&["TKAt-NAt*", "-tk*"], "はなさせられました"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for stroke in strokes {
+            apply(&mut text, input(&mut session, stroke));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+}
+
+#[test]
+fn particles_and_nested_endings_preserve_the_existing_scope() {
+    for (strokes, expected) in [
+        (&["-SN", "tk-"][..], "なんで"),
+        (&["-SN", "tk-k"], "なんで"),
+        (&["-SY", "-t"], "しいんは"),
+        (&["-SY", "k-", "tk-"], "しいので"),
+        (&["-SI", "-t"], "しくは"),
+        (&["TKA-NAt*", "-t"], "はなしたんは"),
+        (&["TKA-NAn*", "tk-"], "はなさないんで"),
+        (&["YAU-KNUt*", "-t"], "およいだんは"),
+        (&["TKA-NAt*", "-n*"], "はなしたりはしない"),
+        (&["TKA-NA*", "-n*", "-t*"], "はなさなかった"),
+        (&["TKA-NAt*", "-t*"], "はなしたりした"),
+        (&["TKA-NAt*", "n-*"], "はなしたりしている"),
+        (&["TKA-NAt*", "n-*", "-t*"], "はなしたりしていた"),
+        (&["TKA-NAt*", "-n*", "-t*"], "はなしたりはしなかった"),
+        (&["TKA-NA*", "-TKNA", "-n*", "-n*"], "はなさなくなければ"),
+        (&["TKA-NA*", "-TKNA", "-t*"], "はなしたりすれば"),
+        (&["-SY", "-STA", "-TKNA"], "しかったらば"),
+        (
+            &["-SY", "-STIU", "-TKNA", "-n*", "-n*"],
+            "しかったりしなくなければ",
+        ),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for stroke in strokes {
+            apply(&mut text, input(&mut session, stroke));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+}
+
+#[test]
+fn explicit_adjective_endings_have_matching_inflection_paradigms() {
+    for (input_ending, stem) in [("-SY", "し"), ("-SKIU", ""), ("-SI", "し"), ("-SIU", "し")] {
+        for (modifier, expected) in [
+            ("ntk-*", "く"),
+            ("-n*", "くない"),
+            ("-t*", "かった"),
+            ("-nt*", "くなかった"),
+            ("-ntk*", "くて"),
+            ("#-nt*", "くなくて"),
+            ("#-ntk*", "くないで"),
+            ("-TKNA", "ければ"),
+            ("ntk-t*", "ければ"),
+            ("-STA", "かったら"),
+            ("#ntk-t*", "かったら"),
+            ("-STIU", "かったり"),
+            ("#-t*", "かったり"),
+            ("ntk-nt*", "くなければ"),
+            ("#ntk-nt*", "くなきゃ"),
+            ("#ntk-nk*", "くなけりゃ"),
+            ("nt-k*", "そう"),
+            ("#nt-k*", "げ"),
+            ("#k-n*", "さ"),
+        ] {
+            let mut session = Session::new();
+            session.set_postfix(true);
+            let mut text = String::new();
+            apply(&mut text, input(&mut session, input_ending));
+            apply(&mut text, input(&mut session, modifier));
+            assert_eq!(
+                text,
+                format!("{stem}{expected}"),
+                "{input_ending}/{modifier}"
+            );
+        }
+    }
+}
+
+// Exercise all left/right thumb combinations with and without the number bar.
+// The direct translator supplies the unchanged path and the rewrite descriptor
+// supplies the replacement. The Session must emit exactly that result.
+#[test]
+fn every_ending_pairs_with_every_postfix_stroke() {
+    use mejiro_engine::{Context, Request, RuleKind, postfix::advance};
+
+    let mut verbs = Vec::new();
+    let mut modifiers = vec!["-TKNA".into(), "-STA".into(), "-STIU".into()];
+    let keys = ["", "n", "t", "k", "tk", "nt", "nk", "ntk"];
+    for hash in ["", "#"] {
+        for left in keys {
+            for right in keys {
+                modifiers.push(format!("{hash}{left}-{right}*"));
+                if hash.is_empty() {
+                    modifiers.push(format!("{left}-{right}"));
+                }
+                for (stem_left, stem_right) in [
+                    ("TKA", "NA"),  // 話す
+                    ("TKA", "KU"),  // 働く
+                    ("YAU", "KNU"), // 泳ぐ
+                    ("TA", "NAU"),  // 楽しむ
+                    ("U", "TKNU"),  // 浮かぶ
+                    ("KA", "TKNU"), // 被る
+                    ("A", "U"),     // 洗う
+                    ("A", "TNA"),   // 慌てたつ
+                    ("SI", "NU"),   // 焼け死ぬ
+                    ("AU", "SYA"),  // おっしゃる
+                    ("AU", "YU"),   // 落ちゆく
+                    ("KU", ""),     // くれる
+                    ("TA", "KIA"),  // 助ける
+                    ("KA", "SNI"),  // 感じる
+                    ("SAU", ""),    // そうする
+                    ("K", ""),      // 来る
+                    ("I", "K"),     // 行く
+                    ("A", "ST"),    // ある
+                ] {
+                    verbs.push(format!("{hash}{stem_left}{left}-{stem_right}{right}*"));
+                }
+            }
+        }
+    }
+    let mut starts = verbs;
+    // Exercise each explicit adjective ending as well as adjective forms
+    // derived by the verb table above.
+    for adjective in ["-SY", "-SKIU", "-SI", "-SIU"] {
+        starts.push(adjective.into());
+    }
+    starts.extend(
+        [
+            "-TN", "-TNn", "-TNt", "-TNk", "-TNtk", "-TNnt", "-TNnk", "-TNntk", "-SN", "-SNn",
+            "-SNt", "-SNk", "-SNtk", "-SNnt", "-SNnk", "-SNntk", "SK-TN", "SK-SN",
+        ]
+        .map(String::from),
+    );
+
+    let assert_pair = |prefix: &[&str], modifier: &str, overlay: Option<(&str, &str)>| {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        if let Some((stem, row)) = overlay {
+            session
+                .set_rule(RuleKind::Verb, "KA-KNA", stem, row, Context::Unknown)
+                .unwrap();
+        }
+        let mut base = String::new();
+        let mut pending = None;
+        for &stroke in prefix {
+            let translation = session.preview(stroke, true).unwrap();
+            let update =
+                advance(stroke, session.state(), session.rules(), pending.as_ref()).unwrap();
+            let event = input(&mut session, stroke);
+            if translation.request != Request::Output || !event.output.operations().is_empty() {
+                return;
+            }
+            apply(&mut base, event);
+            pending = update.pending;
+            if let Some(tail) = pending.as_ref() {
+                assert!(
+                    base.ends_with(tail.text()),
+                    "{prefix:?}: {base} / {}",
+                    tail.text()
+                );
+            }
+        }
+        let expected = session.preview(modifier, true).unwrap();
+        if expected.request != Request::Output {
+            return;
+        }
+        let update = advance(modifier, session.state(), session.rules(), pending.as_ref()).unwrap();
+        let event = input(&mut session, modifier);
+        if let Some(replacement) = update.replacement {
+            let tail = pending.as_ref().expect("a rewrite needs a previous tail");
+            let keep = base.len() - tail.text().len() + replacement.common_bytes;
+            assert!(base.is_char_boundary(keep), "{prefix:?}/{modifier}");
+            let expected = format!("{}{}", &base[..keep], replacement.suffix());
+            apply(&mut base, event);
+            assert_eq!(base, expected, "{prefix:?}/{modifier}");
+        } else if expected.output.operations().is_empty() {
+            let expected = format!("{base}{}", expected.output.text.as_str());
+            apply(&mut base, event);
+            assert_eq!(base, expected, "{prefix:?}/{modifier}");
+        }
+    };
+    for start in &starts {
+        for modifier in &modifiers {
+            assert_pair(&[start], modifier, None);
+        }
+    }
+    for (stem, row) in [
+        ("て", "k-sokuon"),
+        ("と", "w-u"),
+        ("あい", "sh-sa"),
+        ("きん", "zh"),
+    ] {
+        for hash in ["", "#"] {
+            for left in keys {
+                for right in keys {
+                    let start = format!("{hash}KA{left}-KNA{right}*");
+                    for modifier in &modifiers {
+                        assert_pair(&[&start], modifier, Some((stem, row)));
+                    }
+                }
+            }
+        }
+    }
+    for adjective in ["-SY", "-SKIU", "-SI", "-SIU"] {
+        for first in &modifiers {
+            for second in &modifiers {
+                assert_pair(&[adjective, first], second, None);
+            }
+        }
+    }
+}
+
+#[test]
+fn polite_postfix_preserves_each_auxiliary_series() {
+    for (strokes, expected) in [
+        (&["TKA-NAk*", "-t*"][..], "はなしました"),
+        (&["TKAn-NAk*", "-t*"], "はなしていました"),
+        (&["#TKAn-NAk*", "-t*"], "はなしてました"),
+        (&["TKAt-NA*", "-k*", "-t*"], "はなさせました"),
+        (&["TKAk-NAk*", "-t*"], "はなされました"),
+        (&["TKAtk-NA*", "-k*", "-t*"], "はなせました"),
+        (&["TKAnk-NA*", "-k*", "-t*"], "はなしてしまいました"),
+        (&["#TKAnk-NA*", "-k*", "-t*"], "はなしちゃいました"),
     ] {
         let mut session = Session::new();
         session.set_postfix(true);

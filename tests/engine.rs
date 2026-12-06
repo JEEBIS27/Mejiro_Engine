@@ -832,7 +832,7 @@ fn rebuilt_verb_vocabulary_and_shortcuts() {
         ("SAU-n*", "そうしない"),
         ("SAU-ntk*", "そして"),
         ("SAUn-*", "そうしている"),
-        ("SAUnk-ntk*", "そうしてしまって"),
+        ("SAUnk-ntk*", "そうしちまう"),
         ("TNAU-*", "どうする"),
         ("TNAU-t*", "どうした"),
         ("TNAU-ntk*", "どうして"),

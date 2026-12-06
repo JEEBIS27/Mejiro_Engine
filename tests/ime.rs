@@ -261,13 +261,20 @@ fn abbreviation_predicates_keep_lexical_and_grammar_spans_separate() {
         ("Nn-TN", &[("なん", Particle), ("です", Copula)]),
         ("NAn-TN", &[("なん", Sound), ("です", Copula)]),
         ("n-TN", &[("ん", Particle), ("です", Copula)]),
-        ("-SN", &[("じゃない", Copula)]),
+        ("-SN", &[("だ", Copula)]),
+        ("-SNt", &[("だった", Copula)]),
+        ("-SNk", &[("だろう", Copula)]),
+        ("-SNtk", &[("だっけ？", Copula)]),
+        ("-SNn", &[("じゃない", Copula)]),
+        ("-SNnt", &[("じゃなかった", Copula)]),
+        ("-SNnk", &[("じゃなく", Copula)]),
+        ("-SNntk", &[("じゃね？", Copula)]),
         (
-            "SK-SNt",
+            "SK-SNnt",
             &[("わけ", GeneralAbbreviation), ("じゃなかった", Copula)],
         ),
         (
-            "SK-SNk",
+            "SK-SNnk",
             &[("わけ", GeneralAbbreviation), ("じゃなく", Copula)],
         ),
         (
@@ -280,12 +287,12 @@ fn abbreviation_predicates_keep_lexical_and_grammar_spans_separate() {
             ],
         ),
         (
-            "SKnk-SNtk",
+            "SKnk-SNntk",
             &[
                 ("いう", Particle),
                 ("わけ", GeneralAbbreviation),
                 ("なん", Particle),
-                ("じゃない？", Copula),
+                ("じゃね？", Copula),
             ],
         ),
     ] {
@@ -447,7 +454,7 @@ fn reverse_finds_new_abbreviations_predicates_and_fixed_endings() {
     let rules = RuleStore::default();
     for (reading, raw) in [
         ("けれど", "ST-TNAU"),
-        ("わけじゃない", "SK-SN"),
+        ("わけじゃない", "SK-SNn"),
         ("ね", "-NIAU"),
         ("ね。", "-NIAUnt"),
         ("しいの", "k-SY"),

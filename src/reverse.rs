@@ -1,7 +1,9 @@
 //! Desktop reverse lookup. Firmware builds do not enable the `reverse` feature.
 //! Candidate strokes are always checked with the forward translator, including
 //! runtime dictionary overlays and state carried across strokes.
-use crate::rules::fixed_ending;
+use crate::conjugation::voiced_suffix;
+use crate::tables::HASH_AUXILIARIES;
+use crate::rules::{builtin_general_pair, fixed_ending};
 use crate::tables::{
     ABSTRACT_MAP, ABSTRACT_MAP_LEFT, ABSTRACT_MAP_RIGHT, CONSONANTS, DEMONSTRATIVES,
     EXCEPTION_KANA, FIXED_ENDINGS, MINOR_DIPHTHONGS, PARTICLE_KEY_LIST, VERB_MAP,
@@ -117,6 +119,14 @@ fn hand_parts() -> Vec<String> {
 
 fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
     let parts = hand_parts();
+    let spoken: Vec<_> = HASH_AUXILIARIES
+        .iter()
+        .map(|&(form, tail)| {
+            (!tail.is_empty() && target.contains(tail))
+                || (form == 6 && voiced_suffix(tail)
+                    .is_some_and(|(voiced, rest)| target.contains(&std::format!("{voiced}{rest}"))))
+        })
+        .collect();
     let mut raw = BTreeSet::new();
     for l in &parts {
         if !l.is_empty() {
@@ -185,12 +195,16 @@ fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
         }
         for (c, _) in CONSONANTS {
             for v in ["", "I", "IA", "IU"] {
-                for lp in PARTICLE_KEY_LIST {
-                    for rp in PARTICLE_KEY_LIST {
+                for (li, lp) in PARTICLE_KEY_LIST.iter().enumerate() {
+                    for (ri, rp) in PARTICLE_KEY_LIST.iter().enumerate() {
                         let left =
                             std::format!("{}{}{lp}", parsed.left.consonant, parsed.left.vowel);
                         raw.insert(std::format!("{left}-{c}{v}{rp}"));
                         raw.insert(std::format!("{left}-{c}{v}{rp}*"));
+                        if spoken[li * PARTICLE_KEY_LIST.len() + ri] {
+                            raw.insert(std::format!("#{left}-{c}{v}{rp}"));
+                            raw.insert(std::format!("#{left}-{c}{v}{rp}*"));
+                        }
                     }
                 }
             }
@@ -226,14 +240,18 @@ fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
         }
         raw.insert(key.to_string());
         if let Some((l, r)) = key.split_once('-') {
-            for lp in PARTICLE_KEY_LIST {
-                for rp in PARTICLE_KEY_LIST {
+            for (li, lp) in PARTICLE_KEY_LIST.iter().enumerate() {
+                for (ri, rp) in PARTICLE_KEY_LIST.iter().enumerate() {
                     if r.is_empty() {
                         raw.insert(std::format!("{l}{lp}-TN{rp}"));
                         raw.insert(std::format!("{l}{lp}-SN{rp}"));
                     }
                     raw.insert(std::format!("{l}{lp}-{r}{rp}"));
                     raw.insert(std::format!("{l}{lp}-{r}{rp}*"));
+                    if spoken[li * PARTICLE_KEY_LIST.len() + ri] {
+                        raw.insert(std::format!("#{l}{lp}-{r}{rp}"));
+                        raw.insert(std::format!("#{l}{lp}-{r}{rp}*"));
+                    }
                 }
             }
         }
@@ -250,6 +268,10 @@ fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
             raw.insert(std::format!("{left}-TN{thumb}"));
             raw.insert(std::format!("{left}-SN{thumb}"));
         }
+    }
+    for thumb in PARTICLE_KEY_LIST {
+        raw.insert(std::format!("K-TN{thumb}"));
+        raw.insert(std::format!("Kn-TN{thumb}"));
     }
     let demonstrative_left_keys: Vec<_> = DEMONSTRATIVES
         .iter()
@@ -365,6 +387,12 @@ fn classify(raw: &str, rules: &RuleStore) -> Kind {
     {
         return Kind::General;
     }
+    if s.hash
+        && let Ok(analysis) = crate::ime::analyze(raw, State::default(), false, rules)
+        && analysis.segments().iter().any(|segment| segment.verb.is_some())
+    {
+        return Kind::Verb;
+    }
     if l.consonant.is_empty() && l.vowel.is_empty() && r.consonant.is_empty() && r.vowel.is_empty()
     {
         return Kind::Particle;
@@ -381,18 +409,20 @@ fn classify(raw: &str, rules: &RuleStore) -> Kind {
                 || !s.star && demonstrative_direct(l.consonant, l.vowel, &rk).is_some()
         });
     let lk = std::format!("{}{}", l.consonant, l.vowel);
-    let left_general = rules
-        .find(RuleKind::GeneralLeft, &lk)
+    let left_rule = rules.find(RuleKind::GeneralLeft, &lk);
+    let right_rule = rules.find(RuleKind::GeneralRight, &rk);
+    let left_general = left_rule
         .map(|e| !e.hidden)
         .unwrap_or_else(|| {
             ABSTRACT_MAP_LEFT.iter().any(|(k, _)| *k == lk)
                 || demonstrative_left(l.consonant, l.vowel).is_some()
         });
-    let right_general = rules
-        .find(RuleKind::GeneralRight, &rk)
+    let right_general = right_rule
         .map(|e| !e.hidden)
         .unwrap_or_else(|| ABSTRACT_MAP_RIGHT.iter().any(|(k, _)| *k == rk));
-    if direct || s.star && left_general && right_general {
+    let pair = left_general && right_general
+        && (left_rule.is_some() || right_rule.is_some() || builtin_general_pair(&lk, &rk));
+    if direct || s.star && pair {
         return Kind::General;
     }
     if r.consonant == "TN" && r.vowel.is_empty()
