@@ -73,6 +73,14 @@ pub fn derived_verb_class(suffix: &str) -> Option<VerbClass> {
     }
 }
 
+pub(crate) fn adjectival_ending(suffix: &str) -> bool {
+    suffix.ends_with("ない")
+        || matches!(
+            suffix,
+            "たい" | "やすい" | "にくい" | "づらい" | "がたい" | "てほしい" | "てよい" | "ていい"
+        )
+}
+
 fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Head> {
     use VerbClass::*;
     if let Some(polite) = crate::conjugation::PoliteForm::from_suffix(suffix) {
@@ -84,12 +92,7 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
     if suffix == "たり" {
         return Some(Head::Listing);
     }
-    if suffix.ends_with("ない")
-        || matches!(
-            suffix,
-            "たい" | "やすい" | "にくい" | "づらい" | "がたい" | "てほしい" | "てよい" | "ていい"
-        )
-    {
+    if adjectival_ending(suffix) {
         return Some(Head::Adjective);
     }
     if suffix.ends_with('た') && text.as_str().ends_with(['た', 'だ']) {
@@ -257,23 +260,24 @@ pub fn particle_tail<const N: usize>(
     let (particle, punctuation) = particle
         .strip_suffix('、')
         .map_or((particle, ""), |p| (p, "、"));
-    let ending = match particle {
-        "は" | "で" | "を" | "も" => particle,
-        // Preserve the direct clause connectors が・に・と・か. The
-        // nominalizing compounds explicitly select the contracted path.
-        "のは" | "ので" | "のを" | "のも" | "のが" | "のに" | "のと" | "のか" => {
-            particle.strip_prefix('の')?
-        }
+    let stem = if plain_copula {
+        previous.strip_suffix('だ')?
+    } else {
+        previous
+    };
+    let (connector, ending) = match (plain_copula, particle) {
+        (true, "は") => ("なん", "は"),
+        (true, "で") => ("なん", "で"),
+        (false, "は" | "で") => ("ん", particle),
+        (_, "を" | "をも") => (if plain_copula { "なの" } else { "の" }, particle),
+        (true, "では" | "でも") => ("", particle),
+        // A typed の stays explicit. Only the copula before it changes.
+        (true, ending) if ending.starts_with('の') => ("な", ending),
         _ => return None,
     };
     let mut result = Text::new();
-    if plain_copula {
-        result.push(previous.strip_suffix('だ')?).ok()?;
-        result.push("な").ok()?;
-    } else {
-        result.push(previous).ok()?;
-    }
-    result.push("ん").ok()?;
+    result.push(stem).ok()?;
+    result.push(connector).ok()?;
     result.push(ending).ok()?;
     result.push(punctuation).ok()?;
     Some(result)

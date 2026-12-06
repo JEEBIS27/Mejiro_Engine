@@ -154,7 +154,7 @@ fn attached_context(left: &str, right: &str, p: &Output, base: Context) -> Conte
         particle_context(p.text.as_str())
     }
 }
-fn verb_context(left: &str, right: &str, desu: bool) -> Context {
+fn verb_context(left: &str, right: &str, desu: bool, number_bar: bool) -> Context {
     if desu {
         return if right == "k" {
             Context::QuestionPredicate
@@ -163,6 +163,21 @@ fn verb_context(left: &str, right: &str, desu: bool) -> Context {
         } else {
             Context::Incomplete
         };
+    }
+    let endings = if number_bar {
+        HASH_AUXILIARIES
+    } else {
+        AUXILIARIES
+    };
+    let (form, suffix) =
+        endings[particle_index(left) * PARTICLE_KEY_LIST.len() + particle_index(right)];
+    if matches!((form, suffix), (0, "")) {
+        return Context::Incomplete;
+    }
+    if crate::postfix::adjectival_ending(suffix)
+        || crate::postfix::derived_verb_class(suffix).is_some()
+    {
+        return Context::Nominalizable;
     }
     if left == "ntk" && matches!(right, "k" | "ntk") {
         return Context::QuestionPredicate;
@@ -397,8 +412,8 @@ fn abbreviation_predicate(
     let cv = cv.as_str();
     let mut output = Output::new();
     output.context = if desu {
-        verb_context(l.particle, r.particle, true)
-    } else if matches!(r.particle, "" | "t") {
+        verb_context(l.particle, r.particle, true, s.hash)
+    } else if matches!(r.particle, "" | "t" | "n" | "nt") {
         Context::Nominalizable
     } else {
         Context::Incomplete
@@ -1172,7 +1187,7 @@ fn convert(
     )?;
     if !word.as_str().is_empty() {
         output.text = word;
-        output.context = verb_context(l.particle, r.particle, desu);
+        output.context = verb_context(l.particle, r.particle, desu, s.hash);
         return Ok(output);
     }
     if !lk.as_str().is_empty()
@@ -1486,7 +1501,7 @@ fn one_hand(
                     }),
                 )?;
             }
-            output.context = verb_context("", p, cv.as_str() == "TN" && star);
+            output.context = verb_context("", p, cv.as_str() == "TN" && star, false);
         }
     }
     finish_one_hand(output, next, h, trace)

@@ -157,16 +157,45 @@ fn new_verb_derivations_keep_their_own_conjugation() {
 fn particles_and_nested_endings_preserve_the_existing_scope() {
     for (strokes, expected) in [
         (&["-SN", "tk-"][..], "なんで"),
-        (&["-SN", "tk-k"], "なんで"),
-        (&["-SN", "k-k"], "なんが"),
-        (&["-SN", "k-nk"], "なんが、"),
-        (&["-SN", "t-k"], "なんに"),
-        (&["-SN", "nt-k"], "なんと"),
-        (&["-SN", "ntk-k"], "なんか"),
-        (&["-SY", "nk-"], "しいんを"),
-        (&["-SY", "-tk"], "しいんも"),
+        (&["-SN", "tk-k"], "なので"),
+        (&["-SN", "tk-nk"], "なので、"),
+        (&["-SNn", "k-k"], "じゃないのが"),
+        (&["-SNn", "tk-k"], "じゃないので"),
+        (&["-SNn", "nk-k"], "じゃないのを"),
+        (&["-SNnt", "k-nk"], "じゃなかったのが、"),
+        (&["#TKAnt-NAn*", "k-k"], "はなしづらいのが"),
+        (&["TKAnt-NAtk*", "tk-k"], "はなしすぎるので"),
+        (&["TKAn-NAntk*", "k-k"], "はなしていらっしゃるのが"),
+        (&["TKAnk-NAntk*", "tk-k"], "はなしちまうので"),
+        (&["-TNt", "tk-k"], "でしたので"),
+        (&["TKA-NAntk*", "-t"], "はなしては"),
+        (&["TKA-NAntk*", "-tk"], "はなしても"),
+        (&["-SN", "k-k"], "なのが"),
+        (&["-SN", "k-nk"], "なのが、"),
+        (&["-SN", "k-", "-k"], "なのが"),
+        (&["-SN", "k-", "tk-"], "なので"),
+        (&["-SN", "t-k"], "なのに"),
+        (&["-SN", "nt-k"], "なのと"),
+        (&["-SN", "ntk-k"], "なのか"),
+        (&["-SN", "tk-t"], "では"),
+        (&["-SN", "tk-tk"], "でも"),
+        (&["-SN", "-k"], "だが"),
+        (&["-SY", "k-k"], "しいのが"),
+        (&["-SY", "k-t"], "しいのは"),
+        (&["-SY", "k-nk"], "しいのが、"),
+        (&["-SY", "t-k"], "しいのに"),
+        (&["-SY", "k-", "t-"], "しいのに"),
+        (&["-SY", "t-nk"], "しいのに、"),
+        (&["-SY", "tk-k"], "しいので"),
+        (&["-SY", "nk-"], "しいのを"),
+        (&["-SY", "nk-k"], "しいのを"),
+        (&["-SY", "nk-tk"], "しいのをも"),
+        (&["-SY", "-tk"], "しいも"),
+        (&["-SY", "k-tk"], "しいのも"),
         (&["-SY", "-k"], "しいが"),
         (&["-SY", "nt-"], "しいと"),
+        (&["-SY", "nt-k"], "しいのと"),
+        (&["-SY", "ntk-k"], "しいのか"),
         (&["-SY", "k-", "-k"], "しいのが"),
         (&["-SY", "-t"], "しいんは"),
         (&["-SY", "k-", "tk-"], "しいので"),
@@ -195,6 +224,110 @@ fn particles_and_nested_endings_preserve_the_existing_scope() {
             apply(&mut text, input(&mut session, stroke));
         }
         assert_eq!(text, expected, "{strokes:?}");
+    }
+}
+
+#[test]
+fn completed_predicates_keep_explicit_nominalizing_particles() {
+    for (prefix, attributive) in [
+        (&["-SN"][..], "な"),
+        (&["-SNt"], "だった"),
+        (&["-SNn"], "じゃない"),
+        (&["-SNnt"], "じゃなかった"),
+        (&["-TN"], "です"),
+        (&["-TNt"], "でした"),
+        (&["-SY"], "しい"),
+        (&["-SKIU"], "い"),
+        (&["TKA-NA*"], "はなす"),
+        (&["TKA-NAt*"], "はなした"),
+        (&["TKA-NAn*"], "はなさない"),
+        (&["#TKAnt-NA*"], "はなしがたい"),
+        (&["#TKAnt-NAn*"], "はなしづらい"),
+        (&["TKAnt-NAtk*"], "はなしすぎる"),
+        (&["TKAtk-NAt*"], "はなしかねる"),
+        (&["TKAn-NAntk*"], "はなしていらっしゃる"),
+        (&["#TKAn-NAntk*"], "はなしてらっしゃる"),
+        (&["TKAnk-NAntk*"], "はなしちまう"),
+        (&["TKA-NA*", "nt-t*", "-n*"], "はなしたくない"),
+    ] {
+        for (stroke, ending) in [
+            ("k-k", "のが"),
+            ("k-t", "のは"),
+            ("k-tk", "のも"),
+            ("t-k", "のに"),
+            ("tk-k", "ので"),
+            ("nt-k", "のと"),
+            ("nk-k", "のを"),
+            ("ntk-k", "のか"),
+        ] {
+            let mut session = Session::new();
+            session.set_postfix(true);
+            let mut text = String::new();
+            for raw in prefix.iter().copied().chain([stroke]) {
+                apply(&mut text, input(&mut session, raw));
+            }
+            assert_eq!(
+                text,
+                format!("{attributive}{ending}"),
+                "{prefix:?}/{stroke}"
+            );
+        }
+    }
+}
+
+#[test]
+fn particle_postfix_preserves_explicit_forms_across_the_particle_table() {
+    use mejiro_engine::{Context, particle, postfix::particle_tail};
+
+    let keys = ["", "n", "t", "k", "tk", "nt", "nk", "ntk"];
+    let contexts = [
+        Context::Unknown,
+        Context::Noun,
+        Context::Place,
+        Context::IndefiniteNoun,
+        Context::Nominalizable,
+        Context::AttributiveNa,
+        Context::Incomplete,
+        Context::QuestionPredicate,
+        Context::QuestionParticle,
+    ];
+    for left in keys {
+        for right in keys {
+            for context in contexts {
+                let output = particle(left, right, context).unwrap();
+                if !output.operations().is_empty() {
+                    continue;
+                }
+                let ending = output.text.as_str();
+                let (particle, comma) = ending
+                    .strip_suffix('、')
+                    .map_or((ending, ""), |p| (p, "、"));
+                for (base, copula) in [("たのしい", false), ("べんりだ", true)] {
+                    let expected = match (copula, particle) {
+                        (false, "は") => format!("たのしいんは{comma}"),
+                        (false, "で") => format!("たのしいんで{comma}"),
+                        (false, "を" | "をも") => format!("たのしいの{ending}"),
+                        (true, "は") => format!("べんりなんは{comma}"),
+                        (true, "で") => format!("べんりなんで{comma}"),
+                        (true, "を" | "をも") => format!("べんりなの{ending}"),
+                        (true, "では" | "でも") => format!("べんり{ending}"),
+                        (
+                            true,
+                            "の" | "のが" | "のは" | "のも" | "のに" | "ので" | "のと" | "のを"
+                            | "のか",
+                        ) => {
+                            format!("べんりな{ending}")
+                        }
+                        _ => format!("{base}{ending}"),
+                    };
+                    let actual = particle_tail::<128>(base, ending, copula).map_or_else(
+                        || format!("{base}{ending}"),
+                        |result| result.as_str().to_owned(),
+                    );
+                    assert_eq!(actual, expected, "{base}/{left}-{right} ({context:?})");
+                }
+            }
+        }
     }
 }
 
