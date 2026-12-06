@@ -254,9 +254,16 @@ pub fn particle_tail<const N: usize>(
     particle: &str,
     plain_copula: bool,
 ) -> Option<Text<N>> {
+    let (particle, punctuation) = particle
+        .strip_suffix('、')
+        .map_or((particle, ""), |p| (p, "、"));
     let ending = match particle {
-        "は" => "んは",
-        "で" | "ので" => "んで",
+        "は" | "で" | "を" | "も" => particle,
+        // Preserve the direct clause connectors が・に・と・か. The
+        // nominalizing compounds explicitly select the contracted path.
+        "のは" | "ので" | "のを" | "のも" | "のが" | "のに" | "のと" | "のか" => {
+            particle.strip_prefix('の')?
+        }
         _ => return None,
     };
     let mut result = Text::new();
@@ -266,7 +273,9 @@ pub fn particle_tail<const N: usize>(
     } else {
         result.push(previous).ok()?;
     }
+    result.push("ん").ok()?;
     result.push(ending).ok()?;
+    result.push(punctuation).ok()?;
     Some(result)
 }
 
@@ -593,7 +602,12 @@ pub fn advance(
         return Ok(update);
     };
     let text = analysis.canonical_text.as_str();
-    if !text.chars().all(|ch| matches!(ch, 'ぁ'..='ゖ')) {
+    let reading = if segment.kind == SegmentKind::Particle {
+        text.strip_suffix('、').unwrap_or(text)
+    } else {
+        text
+    };
+    if !reading.chars().all(|ch| matches!(ch, 'ぁ'..='ゖ')) {
         return Ok(update);
     }
     let Some(incoming) = word(&[text]) else {
