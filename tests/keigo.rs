@@ -13,7 +13,7 @@ fn lexical_forms_win_and_unlisted_verbs_use_productive_forms() {
         ("It-Kk", "いらっしゃる"),
         ("t-SKIk", "いらっしゃる"),
         ("It-STk", "おいりになる"), // 要る, not 居る
-        ("#I-STk", "いります"),
+        ("#I-STk", "いらせていただく"),
         ("t-SUk*", "おすりになる"), // 擦る, not する
         ("t-k*", "なさる"),
         ("#t-k*", "いたす"),
@@ -29,15 +29,15 @@ fn lexical_forms_win_and_unlisted_verbs_use_productive_forms() {
         ("#t-SKNIntk", "ごらんください"),
         ("KAt-Kk", "おかきになる"),
         ("#KAt-Kk", "おかきする"),
-        ("#KA-Kk", "かきます"),
+        ("#KA-Kk", "かかせていただく"),
         ("#KAt-Kntk", "おかきください"),
         ("t-KIk", "きられる"),
-        ("#t-KIk", "きます"),
+        ("#t-KIk", "きさせていただく"),
         ("#t-KIntk", "きてください"),
         ("SAUt-k*", "そうなさる"),
         ("#SAUt-ntk*", "そうしてください"),
         ("NIt-SUk*", "きになさる"),
-        ("#At-KAUk*", "あこがれます"),
+        ("#At-KAUk*", "あこがれさせていただく"),
         ("#KIt-TUntk*", "おきをつけください"),
         ("AUt-SYAk*", "おっしゃる"),
         ("#AU-SYAtk*", "おっしゃいませんでした"),
@@ -88,14 +88,16 @@ fn compose(strokes: &[&str]) -> String {
 }
 
 #[test]
-fn permission_is_composed_explicitly_and_polite_fallback_remains_inflectable() {
+fn the_same_humble_form_is_available_directly_or_by_composition() {
     for (strokes, expected) in [
         (&["KAt-Kntk", "I-TNA*"][..], "かかせていただく"),
         (&["KAt-Kntk", "I-TNA*", "-k*"], "かかせていただきます"),
         (&["TAt-TKNIAntk*", "I-TNA*"], "たべさせていただく"),
         (&["t-ntk*", "I-TNA*"], "させていただく"),
         (&["Kt-ntk", "I-TNA*"], "こさせていただく"),
-        (&["#KA-Kk", "-n*"], "かきません"),
+        (&["#KA-Kk", "-n*"], "かかせていただかない"),
+        (&["#KA-Kk", "-k*"], "かかせていただきます"),
+        (&["KA-Kk"], "かきます"),
         (&["It-SKk", "#-tk*"], "おっしゃいませんでした"),
     ] {
         assert_eq!(compose(strokes), expected, "{strokes:?}");
@@ -108,6 +110,7 @@ fn reverse_lookup_includes_the_reserved_hash_shortcuts() {
     let rules = mejiro_engine::RuleStore::new();
     for (reading, alternatives) in [
         ("おはなしする", &["#TKAt-NAk*"][..]),
+        ("かかせていただく", &["#KA-Kk", "#KA-Kk*", "#K-Kk", "#K-Kk*"][..]),
         ("おはなしください", &["#TKAt-NAntk*"][..]),
         ("もうす", &["#I-SKk", "#I-SKk*", "#-IUk*"][..]),
     ] {

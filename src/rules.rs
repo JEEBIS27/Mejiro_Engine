@@ -702,6 +702,7 @@ impl Keigo {
             (Deferential, "いう", GodanW) => ("もうす", GodanS),
             (Deferential, "いく", Iku) | (Deferential, "くる", Kuru) => ("まいる", GodanR),
             (Deferential, "いる", IchidanUpper) => ("おる", GodanR),
+            (Humble | Deferential, "している", IchidanUpper) => ("しておる", GodanR),
             (Deferential, "ある", Aru) => ("ござる", GodanRHonorific),
             (Deferential, "おもう", GodanW) => ("ぞんじる", IchidanUpper),
             (Request, "する", Suru) => return Some(("してください", None)),
@@ -730,9 +731,15 @@ impl Keigo {
         let Some((conjugation, root)) = Conjugation::for_lemma(class, lemma) else {
             return output(base, Some(class), 5, trace);
         };
-        let polite = |trace: &mut Option<&mut Trace>| {
-            let stem = root.len() + if class == Iku { "い".len() } else { 0 };
-            observed_verb(conjugation.inflect(root, 4, "ます")?, Some(class), Some(stem), 4, trace)
+        // The operator selects a humble expression. Do not infer whether
+        // permission was given, and do not silently replace it with ～ます.
+        let humble_fallback = |trace: &mut Option<&mut Trace>| {
+            output(
+                conjugation.inflect(root, 2, "せていただく")?,
+                Some(GodanK),
+                5,
+                trace,
+            )
         };
         let te_request = |trace: &mut Option<&mut Trace>| {
             output(conjugation.inflect(root, 6, "てください")?, None, 5, trace)
@@ -750,9 +757,8 @@ impl Keigo {
             );
         if already_polite {
             return match self {
-                Deferential => polite(trace),
                 Request => te_request(trace),
-                Respect | Humble => output(base, Some(class), 5, trace),
+                Respect | Humble | Deferential => output(base, Some(class), 5, trace),
             };
         }
 
@@ -771,7 +777,7 @@ impl Keigo {
             if root == "きが" {
                 return match self {
                     Respect => output(base, Some(class), 5, trace),
-                    Humble | Deferential => polite(trace),
+                    Humble | Deferential => output(Text::of("きがいたす")?, Some(GodanS), 5, trace),
                     Request => te_request(trace),
                 };
             }
@@ -788,7 +794,7 @@ impl Keigo {
             }
             return match self {
                 Respect => output(join(&[root, "される"])?, Some(IchidanLower), 5, trace),
-                Humble | Deferential => polite(trace),
+                Humble | Deferential => humble_fallback(trace),
                 Request => unreachable!(),
             };
         }
@@ -797,7 +803,7 @@ impl Keigo {
         {
             return match self {
                 Respect => output(base, Some(class), 5, trace),
-                Humble | Deferential => polite(trace),
+                Humble | Deferential => humble_fallback(trace),
                 Request => te_request(trace),
             };
         }
@@ -805,7 +811,7 @@ impl Keigo {
         if matches!(self, Deferential)
             || matches!(self, Humble) && matches!(lemma, "あこがれる" | "しぬ" | "うまれる" | "ある" | "いる" | "きをつける")
         {
-            return polite(trace);
+            return humble_fallback(trace);
         }
 
         let continuative: Text = conjugation.inflect(root, 4, "")?;
@@ -822,7 +828,7 @@ impl Keigo {
                     };
                     output(form, Some(IchidanLower), 5, trace)
                 }
-                Humble | Deferential => polite(trace),
+                Humble | Deferential => humble_fallback(trace),
                 Request => te_request(trace),
             };
         }
@@ -1711,6 +1717,12 @@ mod verb_tests {
                     .unwrap_or_else(|err| panic!("{stroke}: {err:?}"));
                 assert!(!analysis.canonical_text.as_str().is_empty(), "{stroke}");
                 assert_eq!(analysis.segments()[0].kind, Kind::Verb, "{stroke}");
+                if bar == "#" && rp == "k" {
+                    assert!(
+                        !analysis.canonical_text.as_str().ends_with("ます"),
+                        "a humble shortcut must not emit a plain polite fallback: {stroke}"
+                    );
+                }
             }
         }
     }
