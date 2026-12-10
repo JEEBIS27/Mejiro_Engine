@@ -1,5 +1,5 @@
 use super::*;
-use crate::conjugation::Conjugation;
+use crate::conjugation::{Conjugation, stroke_ending, voiced_suffix};
 use crate::ime::{self, SegmentKind as Kind, Trace, VerbClass as Class, VerbInfo};
 fn particle_index(p: &str) -> usize {
     PARTICLE_KEY_LIST.iter().position(|s| *s == p).unwrap()
@@ -496,25 +496,32 @@ fn conjugate(
     suffix: &str,
     voiced: bool,
 ) -> Result<Text> {
-    let base = get(row, consonant).ok_or(Error::InvalidStroke)?[index];
-    let text = join(&[base, suffix])?;
-    if voiced && index == 6 {
-        let choices = if consonant == "g" {
-            [("いて", "いで"), ("いた", "いだ")]
-        } else if matches!(consonant, "n" | "b" | "m") {
-            [("んて", "んで"), ("んた", "んだ")]
-        } else {
-            [("", ""), ("", "")]
-        };
-        for (from, to) in choices {
-            if !from.is_empty()
-                && let Some(tail) = text.as_str().strip_prefix(from)
-            {
-                return join(&[to, tail]);
-            }
-        }
+    let forms = get(row, consonant).ok_or(Error::InvalidStroke)?;
+    let (index, suffix) = match (voiced, index, suffix) {
+        (false, 8, "ゃ") if forms.len() == 11 => (4, "りゃ"),
+        (_, 10, "よ") if forms.len() == 11 => (4, "よ"),
+        (_, 10, "よ") => (10, ""),
+        (true, 9, "られる") => (9, "る"),
+        (false, 9, "られる") if forms.len() == 11 => (4, "られる"),
+        (false, 9, "られる") => (9, "る"),
+        (false, 0, "される") if forms.len() == 11 => (2, "せられる"),
+        _ => (index, suffix),
+    };
+    let base = match index {
+        10 if forms.len() == 10 => forms.get(8),
+        8 if voiced && suffix == "ゃ" => forms.get(4),
+        _ => forms.get(index),
     }
-    Ok(text)
+    .copied()
+    .ok_or(Error::InvalidStroke)?;
+    if voiced
+        && index == 6
+        && matches!(consonant, "g" | "n" | "b" | "m")
+        && let Some((voiced, rest)) = voiced_suffix(suffix)
+    {
+        return join(&[base, voiced, rest]);
+    }
+    join(&[base, suffix])
 }
 fn registered_verb(stem: &str, conjugation: Conjugation, i: usize, suffix: &str) -> Result<Text> {
     let prefix = conjugation
@@ -585,7 +592,7 @@ fn observed_fixed_suru(
     suffix: &str,
     trace: &mut Option<&mut Trace>,
 ) -> Result<Text> {
-    let text = join(&[stem, SAHEN_LIST[i], suffix])?;
+    let text = registered_verb(stem, Conjugation::from_row("sh").ok_or(Error::InvalidStroke)?, i, suffix)?;
     ime::mark(
         trace,
         0,
@@ -611,7 +618,7 @@ fn verb(
 ) -> Result<Text> {
     let l = s.left.particle;
     let r = s.right.particle;
-    let (i, suffix) = AUXILIARIES[particle_index(l) * 8 + particle_index(r)];
+    let (i, suffix) = stroke_ending(s, InputMode::Both).ok_or(Error::InvalidStroke)?;
     let rc = value(CONSONANTS, s.right.consonant);
     let rc = if rc.is_empty() { "w" } else { rc };
     if s.star
@@ -701,7 +708,7 @@ fn verb(
             return observed_fixed_suru(left, i, suffix, trace);
         }
         return observed_verb(
-            join(&[left, SAHEN_LIST[i], suffix])?,
+            registered_verb(left, Conjugation::from_row("sh").ok_or(Error::InvalidStroke)?, i, suffix)?,
             Some(Class::Suru),
             Some(left.len()),
             i,
