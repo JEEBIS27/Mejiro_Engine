@@ -132,11 +132,17 @@ pub struct Analysis {
     pub canonical_text: Text,
     segments: [Segment; SEGMENT_CAPACITY],
     adjective_endings: [Option<AdjectiveEnding>; SEGMENT_CAPACITY],
+    honorific: Option<crate::conjugation::HonorificLookup>,
     len: usize,
 }
 impl Analysis {
     pub fn segments(&self) -> &[Segment] {
         &self.segments[..self.len]
+    }
+
+    /// Lexical alternatives for an explicit treatment stroke.
+    pub fn honorific_lookup(&self) -> Option<&crate::conjugation::HonorificLookup> {
+        self.honorific.as_ref()
     }
 
     /// Grammar of an explicit i-adjective ending at the given segment index.
@@ -153,6 +159,7 @@ pub(crate) struct Trace {
     text: Text,
     segments: [Segment; SEGMENT_CAPACITY],
     adjective_endings: [Option<AdjectiveEnding>; SEGMENT_CAPACITY],
+    pub(crate) honorific: Option<crate::conjugation::HonorificLookup>,
     len: usize,
 }
 impl Default for Segment {
@@ -185,6 +192,12 @@ impl Trace {
         self.len += 1;
         Ok(())
     }
+    pub(crate) fn verb_class(&self) -> Option<VerbClass> {
+        self.segments[..self.len]
+            .iter()
+            .find_map(|segment| segment.verb?.class)
+    }
+
     pub(crate) fn capture(&mut self, text: &Text) {
         self.text = *text;
     }
@@ -260,6 +273,7 @@ pub fn analyze(
         canonical_text: trace.text,
         segments: trace.segments,
         adjective_endings: trace.adjective_endings,
+        honorific: trace.honorific,
         len: trace.len,
     })
 }

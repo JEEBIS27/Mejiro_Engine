@@ -446,6 +446,276 @@ fn unassigned_right_hand_chords_stay_empty() {
     }
 }
 
+#[test]
+fn honorific_analysis_keeps_distinct_outputs_and_filters_source_senses() {
+    use mejiro_engine::{RuleStore, State, ime::VerbClass};
+
+    let rules = RuleStore::default();
+    let analysis = mejiro_engine::ime::analyze("Kt-k*", State::default(), true, &rules).unwrap();
+    let lookup = analysis.honorific_lookup().unwrap();
+    assert_eq!(lookup.source_reading(), "くる");
+    assert_eq!(lookup.source_class, Some(VerbClass::Kuru));
+    assert_eq!(
+        lookup
+            .candidates(Some("来る"))
+            .map(|entry| entry.surface)
+            .collect::<Vec<_>>(),
+        [
+            "いらっしゃる",
+            "お越しになる",
+            "お見えになる",
+            "おいでになる",
+            "おいでなさる"
+        ],
+    );
+    assert_eq!(lookup.candidates(Some("繰る")).count(), 0);
+    assert_eq!(
+        analysis.canonical_text.as_str(),
+        lookup.candidates(None).next().unwrap().reading
+    );
+
+    let hearing = mejiro_engine::ime::analyze("#KIt-Kk*", State::default(), true, &rules).unwrap();
+    let lookup = hearing.honorific_lookup().unwrap();
+    assert_eq!(hearing.canonical_text.as_str(), "うかがう");
+    assert_eq!(
+        lookup
+            .candidates(None)
+            .map(|entry| entry.surface)
+            .collect::<Vec<_>>(),
+        ["伺う", "拝聴する", "承る"],
+    );
+    assert_eq!(lookup.candidates(Some("効く")).count(), 0);
+    assert_eq!(
+        lookup
+            .candidates(Some("聴く"))
+            .map(|entry| entry.surface)
+            .collect::<Vec<_>>(),
+        ["拝聴する"],
+    );
+    assert!(
+        lookup
+            .treatment
+            .apply_for_source::<128>("きく", "きき", Some(VerbClass::GodanK), Some("効く"))
+            .is_none()
+    );
+
+    let leaving = mejiro_engine::ime::analyze("t-TNIAk*", State::default(), true, &rules).unwrap();
+    assert_eq!(leaving.canonical_text.as_str(), "おでになる");
+
+    let seated = mejiro_engine::conjugation::HonorificLookup::new(
+        mejiro_engine::conjugation::Honorific::Respectful,
+        "すわる",
+        Some(VerbClass::GodanR),
+    )
+    .unwrap();
+    assert_eq!(
+        seated.candidates(Some("座る")).next().unwrap().surface,
+        "お掛けになる"
+    );
+
+    let driving = mejiro_engine::conjugation::Honorific::Respectful
+        .apply_for_source::<128>(
+            "うんてんする",
+            "うんてんし",
+            Some(VerbClass::Suru),
+            Some("運転する"),
+        )
+        .unwrap();
+    assert_eq!(driving.0.as_str(), "うんてんなさる");
+    let mut registered = RuleStore::default();
+    registered
+        .set(
+            mejiro_engine::RuleKind::Verb,
+            "KA-KNA",
+            "た",
+            "be",
+            mejiro_engine::Context::Unknown,
+        )
+        .unwrap();
+    let eating =
+        mejiro_engine::ime::analyze("KAt-KNAk*", State::default(), true, &registered).unwrap();
+    assert_eq!(eating.canonical_text.as_str(), "めしあがる");
+    assert_eq!(
+        eating.honorific_lookup().unwrap().source_class,
+        Some(VerbClass::IchidanLower)
+    );
+    let lookup = eating.honorific_lookup().unwrap();
+    assert_eq!(
+        lookup
+            .candidates(Some("食べる"))
+            .map(|entry| entry.surface)
+            .collect::<Vec<_>>(),
+        ["召し上がる", "お召し上がりになる", "召す"]
+    );
+    assert_eq!(lookup.candidates(Some("飲む")).count(), 0);
+
+    use mejiro_engine::conjugation::{Honorific, HonorificLookup};
+    for (lemma, stem, written, expected) in [
+        ("にる", "に", "煮る", Some("にられる")),
+        ("にる", "に", "烹る", Some("にられる")),
+        ("にる", "に", "にる", Some("にられる")),
+        ("にる", "に", "似る", None),
+        ("いる", "い", "射る", Some("いられる")),
+        ("いる", "い", "居る", Some("いらっしゃる")),
+        ("みる", "み", "診る", Some("みられる")),
+    ] {
+        let actual = Honorific::Respectful.apply_for_source::<128>(
+            lemma,
+            stem,
+            Some(VerbClass::IchidanUpper),
+            Some(written),
+        );
+        assert_eq!(
+            actual.as_ref().map(|(reading, _)| reading.as_str()),
+            expected,
+            "{written}"
+        );
+    }
+    for (lemma, stem, class, written, expected) in [
+        ("あく", "あき", VerbClass::GodanK, "空く", None),
+        ("あける", "あけ", VerbClass::IchidanLower, "明ける", None),
+        (
+            "あける",
+            "あけ",
+            VerbClass::IchidanLower,
+            "開ける",
+            Some("おあけになる"),
+        ),
+        ("さける", "さけ", VerbClass::IchidanLower, "裂ける", None),
+        (
+            "さける",
+            "さけ",
+            VerbClass::IchidanLower,
+            "避ける",
+            Some("おさけになる"),
+        ),
+        ("つく", "つき", VerbClass::GodanK, "点く", None),
+        ("いる", "いり", VerbClass::GodanR, "要る", None),
+        (
+            "いる",
+            "いり",
+            VerbClass::GodanR,
+            "炒る",
+            Some("おいりになる"),
+        ),
+        (
+            "つく",
+            "つき",
+            VerbClass::GodanK,
+            "着く",
+            Some("おつきになる"),
+        ),
+    ] {
+        let actual =
+            Honorific::Respectful.apply_for_source::<128>(lemma, stem, Some(class), Some(written));
+        assert_eq!(
+            actual.as_ref().map(|(reading, _)| reading.as_str()),
+            expected,
+            "{written}"
+        );
+    }
+    let going = HonorificLookup::new(Honorific::Respectful, "いく", Some(VerbClass::Iku)).unwrap();
+    assert_eq!(
+        going.candidates(None).next().unwrap().surface,
+        "いらっしゃる"
+    );
+    assert_eq!(
+        going
+            .candidates(Some("逝く"))
+            .map(|entry| entry.surface)
+            .collect::<Vec<_>>(),
+        ["お亡くなりになる"]
+    );
+    let liking = mejiro_engine::ime::analyze("KIt-NIk*", State::default(), true, &rules).unwrap();
+    assert_eq!(liking.canonical_text.as_str(), "おきにめす");
+    let buying =
+        HonorificLookup::new(Honorific::Respectful, "かう", Some(VerbClass::GodanW)).unwrap();
+    assert_eq!(
+        buying.candidates(None).next().unwrap().surface,
+        "お買い求めになる"
+    );
+    assert_eq!(buying.candidates(Some("飼う")).count(), 0);
+    let living =
+        HonorificLookup::new(Honorific::Respectful, "すむ", Some(VerbClass::GodanM)).unwrap();
+    assert_eq!(
+        living.candidates(Some("住む")).next().unwrap().surface,
+        "お住まいになる"
+    );
+    assert_eq!(living.candidates(Some("済む")).count(), 0);
+    let care = Honorific::Respectful
+        .apply_for_source::<128>(
+            "せわする",
+            "せわし",
+            Some(VerbClass::Suru),
+            Some("世話する"),
+        )
+        .unwrap();
+    assert_eq!(care.0.as_str(), "おせわなさる");
+    for (surface, expected) in [("気がする", None), ("帰臥する", Some("きがされる"))] {
+        let actual = Honorific::Respectful.apply_for_source::<128>(
+            "きがする", "きがし", Some(VerbClass::Suru), Some(surface),
+        );
+        assert_eq!(actual.as_ref().map(|(reading, _)| reading.as_str()), expected);
+    }
+    assert!(
+        Honorific::Respectful
+            .apply_for_source::<128>(
+                "なくなる",
+                "なくなり",
+                Some(VerbClass::GodanR),
+                Some("無くなる")
+            )
+            .is_none()
+    );
+    assert!(
+        Honorific::Respectful
+            .apply_for_source::<128>("めす", "めし", Some(VerbClass::GodanS), Some("召す"))
+            .is_none()
+    );
+
+    let cutting = mejiro_engine::ime::analyze("KIt-STk*", State::default(), true, &rules).unwrap();
+    let lookup = cutting.honorific_lookup().unwrap();
+    assert_eq!(lookup.source_class, Some(VerbClass::GodanR));
+    assert_eq!(lookup.candidates(None).count(), 0);
+    assert_eq!(cutting.canonical_text.as_str(), "おきりになる");
+}
+
+#[cfg(feature = "reverse")]
+#[test]
+fn reverse_includes_lexical_and_productive_treatment_shortcuts() {
+    let rules = RuleStore::default();
+    for (reading, strokes) in [
+        ("もうしあげる", &["#t-IUk*"][..]),
+        ("おはなしする", &["#TKAt-NAk*"][..]),
+        ("おはなしください", &["#TKAt-NAntk*"][..]),
+        ("かかせていただく", &["#KA-Kk", "#KA-Kk*", "#Kt-Kk*", "#K-Kk*"][..]),
+    ] {
+        let result = mejiro_engine::reverse::lookup(reading, &[], &rules).unwrap();
+        assert!(
+            result.all.iter().any(|candidate| strokes.contains(&candidate.strokes.as_str())),
+            "{reading}: {:?}",
+            result.all,
+        );
+    }
+}
+
+#[test]
+fn overlay_verbs_share_lexical_and_productive_honorific_rules() {
+    let mut session: mejiro_engine::Session = mejiro_engine::Session::new();
+    session
+        .set_rule(mejiro_engine::RuleKind::Verb, "KA-KNA", "あんない", "sh", Context::Unknown)
+        .unwrap();
+    for (stroke, expected) in [
+        ("KAt-KNAk*", "ごあんないになる"),
+        ("#KAt-KNAk*", "ごあんないする"),
+        ("#KA-KNAk*", "ごあんないいたす"),
+        ("#KAt-KNAntk*", "ごあんないください"),
+    ] {
+        let output = session.preview(stroke, true).unwrap().output;
+        assert_eq!(output.text.as_str(), expected, "{stroke}");
+    }
+}
+
 #[cfg(feature = "reverse")]
 #[test]
 fn reverse_finds_new_abbreviations_predicates_and_fixed_endings() {

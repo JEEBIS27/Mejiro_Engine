@@ -1,5 +1,5 @@
 use super::*;
-use crate::conjugation::{Conjugation, stroke_ending, voiced_suffix};
+use crate::conjugation::{Conjugation, Honorific, HonorificLookup, nominalizing_stroke, stroke_ending, voiced_suffix};
 use crate::ime::{self, SegmentKind as Kind, Trace, VerbClass as Class, VerbInfo};
 fn particle_index(p: &str) -> usize {
     PARTICLE_KEY_LIST.iter().position(|s| *s == p).unwrap()
@@ -549,6 +549,7 @@ fn conjugate(
 ) -> Result<Text> {
     let forms = get(row, consonant).ok_or(Error::InvalidStroke)?;
     let (index, suffix) = match (voiced, index, suffix) {
+        (false, 8, "ゃ") if forms.len() == 11 => (4, "りゃ"),
         (_, 10, "よ") if forms.len() == 11 => (4, "よ"),
         (_, 10, "よ") => (10, ""),
         (true, 9, "られる") => (9, "る"),
@@ -657,6 +658,79 @@ fn observed_fixed_suru(
     )?;
     Ok(text)
 }
+fn honorific_verb(
+    honorific: Honorific,
+    stroke: &Stroke<'_>,
+    key: &str,
+    syllables: [&str; 3],
+    rules: &RuleStore,
+    trace: &mut Option<&mut Trace>,
+) -> Result<Option<Text>> {
+    let [left, left_syllable, right] = syllables;
+    let mut base = *stroke;
+    base.hash = false;
+    base.left.particle = "";
+    base.right.particle = "";
+    let mut source = Trace::default();
+    let lemma = verb(
+        &base,
+        key,
+        left,
+        left_syllable,
+        right,
+        rules,
+        &mut Some(&mut source),
+    )?;
+    if lemma.as_str().is_empty() {
+        return Ok(None);
+    }
+    let source_class = source.verb_class();
+    let Some((conjugation, root)) =
+        source_class.and_then(|class| Conjugation::for_lemma(class, lemma.as_str()))
+    else {
+        return Ok(Some(Text::new()));
+    };
+    let stem: Text = conjugation.inflect(root, 4, "")?;
+    if let Some(trace) = trace {
+        trace.honorific = HonorificLookup::new(honorific, lemma.as_str(), source_class);
+    }
+    let (text, class) =
+        match honorific.apply_for_source(lemma.as_str(), stem.as_str(), source_class, None) {
+            Some(result) => result,
+            None if source_class == Some(Class::GodanRHonorific)
+                || Honorific::has_fixed_treatment(lemma.as_str()) =>
+            {
+                (lemma, source_class)
+            }
+            None => return Ok(Some(Text::new())),
+        };
+    if class == Some(Class::Desu)
+        && let Some(noun) = text.as_str().strip_suffix('だ')
+    {
+        ime::mark(
+            trace,
+            0,
+            noun.len(),
+            Kind::GeneralAbbreviation,
+            Context::Noun,
+            None,
+        )?;
+        ime::mark(
+            trace,
+            noun.len(),
+            text.as_str().len(),
+            Kind::Copula,
+            Context::Nominalizable,
+            None,
+        )?;
+        return Ok(Some(text));
+    }
+    let boundary = class
+        .and_then(|class| Conjugation::for_lemma(class, text.as_str()))
+        .map(|(_, stem)| stem.len());
+    observed_verb(text, class, boundary, 5, trace).map(Some)
+}
+
 fn verb(
     s: &Stroke<'_>,
     key: &str,
@@ -668,49 +742,6 @@ fn verb(
 ) -> Result<Text> {
     let l = s.left.particle;
     let r = s.right.particle;
-    if matches!((s.hash, l, r), (_, "t", "k") | (true, "", "k") | (true, "t", "ntk")) {
-        let mut base = *s;
-        base.hash = false;
-        base.left.particle = "";
-        base.right.particle = "";
-        let lemma = verb(&base, key, left, left_syllable, right, rules, &mut None)?;
-        let lemma = lemma.as_str();
-        if lemma.is_empty() {
-            return Ok(Text::new());
-        }
-        let (text, class) = match (s.hash, l, r, lemma) {
-            (false, "t", "k", "いう") => (Text::of("おっしゃる")?, Class::GodanRHonorific),
-            (false, "t", "k", "する") => (Text::of("なさる")?, Class::GodanRHonorific),
-            (false, "t", "k", "いく" | "くる" | "いる") => (Text::of("いらっしゃる")?, Class::GodanRHonorific),
-            (false, "t", "k", "たべる" | "のむ") => (Text::of("めしあがる")?, Class::GodanR),
-            (false, "t", "k", "みる") => (Text::of("ごらんになる")?, Class::GodanR),
-            (true, "t", "k", "いう") => (Text::of("もうしあげる")?, Class::IchidanLower),
-            (true, "t", "k", "いく" | "くる") => (Text::of("うかがう")?, Class::GodanW),
-            (true, "", "k", "いう") => (Text::of("もうす")?, Class::GodanS),
-            (true, "", "k", "する") => (Text::of("いたす")?, Class::GodanS),
-            (true, "", "k", "いく" | "くる") => (Text::of("まいる")?, Class::GodanR),
-            (true, "", "k", "いる") => (Text::of("おる")?, Class::GodanR),
-            (true, "", "k", "ある") => (Text::of("ござる")?, Class::GodanRHonorific),
-            (true, "", "k", _) => return Ok(Text::new()),
-            (true, "t", "ntk", "する") => return observed_verb(Text::of("してください")?, None, None, 5, trace),
-            _ => {
-                base.left.particle = "ntk";
-                let stem = verb(&base, key, left, left_syllable, right, rules, &mut None)?;
-                let (prefix, stem) = match stem.as_str().strip_suffix('し') {
-                    Some(noun) if lemma.strip_suffix("する") == Some(noun) && !noun.is_empty() => ("ご", noun),
-                    _ => ("お", stem.as_str()),
-                };
-                let (suffix, class) = match (s.hash, r) {
-                    (false, _) => ("になる", Class::GodanR),
-                    (true, "k") => ("する", Class::Suru),
-                    _ => return observed_verb(join(&[prefix, stem, "ください"])?, None, None, 5, trace),
-                };
-                (join(&[prefix, stem, suffix])?, class)
-            }
-        };
-        let boundary = Conjugation::for_lemma(class, text.as_str()).map(|(_, stem)| stem.len());
-        return observed_verb(text, Some(class), boundary, 5, trace);
-    }
     let (i, suffix) = stroke_ending(s, InputMode::Both).ok_or(Error::InvalidStroke)?;
     let rc = value(CONSONANTS, s.right.consonant);
     let rc = if rc.is_empty() { "w" } else { rc };
@@ -1176,6 +1207,23 @@ fn convert(
     } else {
         Text::new()
     };
+    if let Some(honorific) = Honorific::for_stroke(s)
+        && let Some(word) = honorific_verb(
+            honorific, s, key.as_str(), [lk.as_str(), left_syllable.as_str(), rk.as_str()], rules, trace,
+        )?
+    {
+        if !word.as_str().is_empty() {
+            output.text = word;
+            output.context = if matches!(honorific, Honorific::Request) {
+                Context::Incomplete
+            } else {
+                Context::Nominalizable
+            };
+        }
+        return Ok(output);
+    }
+    let nominal = !desu && nominalizing_stroke(s);
+    let mut ignored_trace = None;
     let word = verb(
         s,
         key.as_str(),
@@ -1183,11 +1231,16 @@ fn convert(
         left_syllable.as_str(),
         rk.as_str(),
         rules,
-        trace,
+        if nominal { &mut ignored_trace } else { &mut *trace },
     )?;
     if !word.as_str().is_empty() {
         output.text = word;
-        output.context = verb_context(l.particle, r.particle, desu, s.hash);
+        if nominal {
+            output.context = Context::Noun;
+            ime::mark(trace, 0, output.text.as_str().len(), Kind::GeneralAbbreviation, Context::Noun, None)?;
+        } else {
+            output.context = verb_context(l.particle, r.particle, desu, s.hash);
+        }
         return Ok(output);
     }
     if !lk.as_str().is_empty()
@@ -1538,6 +1591,48 @@ fn finish_one_hand(
 #[cfg(test)]
 mod verb_tests {
     use super::*;
+
+    #[test]
+    fn registered_verbs_have_treatment_outputs_where_the_operation_applies() {
+        let rules = RuleStore::new();
+        for &(key, _) in VERB_MAP {
+            let (left, right) = key.split_once('-').unwrap();
+            let base = join(&[key, "*"]).unwrap();
+            let base = ime::analyze(base.as_str(), State::default(), true, &rules).unwrap();
+            let lemma = base.canonical_text.as_str();
+            for (bar, lp, rp) in [
+                ("", "t", "k"),
+                ("#", "t", "k"),
+                ("#", "", "k"),
+                ("#", "t", "ntk"),
+            ] {
+                let stroke = join(&[bar, left, lp, "-", right, rp, "*"]).unwrap();
+                let stroke = stroke.as_str();
+                let output = ime::analyze(stroke, State::default(), true, &rules)
+                    .unwrap_or_else(|err| panic!("{stroke}: {err:?}"));
+                let unavailable = matches!(
+                    (lemma, bar, lp, rp),
+                    ("きがする", _, _, _)
+                        | ("している", "#", "t", "k")
+                        | ("てもらう", "", "t", "k")
+                        | ("てもらう" | "てくれる", "#", "", "k")
+                        | ("てくれる", "#", "t", "k")
+                );
+                assert_eq!(
+                    output.canonical_text.as_str().is_empty(),
+                    unavailable,
+                    "{stroke} {lemma}"
+                );
+                if !unavailable {
+                    assert_eq!(output.segments()[0].kind, Kind::Verb, "{stroke}");
+                    assert!(
+                        !output.canonical_text.as_str().ends_with("ます"),
+                        "{stroke}"
+                    );
+                }
+            }
+        }
+    }
 
     fn stroke_order(key: &str) -> Text {
         let s = Stroke::parse(key).unwrap();

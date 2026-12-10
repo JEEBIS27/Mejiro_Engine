@@ -140,6 +140,10 @@ impl<const H: usize> Session<H> {
         self.reset();
     }
     pub fn preview(&self, raw: &str, include_commands: bool) -> Result<Translation> {
+        let include_commands = include_commands
+            && self
+                .acknowledged_postfix()
+                .is_none_or(|pending| pending.uses_commands(raw));
         let mut result = translate_with_rules(raw, self.state, include_commands, &self.rules)?;
         if result.request == Request::Output {
             self.finish_sokuon(&mut result.output, &mut result.next)?;
@@ -338,16 +342,20 @@ impl<const H: usize> Session<H> {
             inserted_units: rewrite.map(|(_, inserted, _)| inserted),
         })
     }
-    fn process_output(&mut self, raw: &str, t: Translation) -> Result<Event> {
-        if !self.postfix_enabled || H == 0 {
-            return self.emit(t.output, t.next);
-        }
-        let previous = self.postfix.filter(|_| {
+    pub fn acknowledged_postfix(&self) -> Option<postfix::Pending> {
+        self.postfix.filter(|_| {
             self.len != 0
                 && self.history[(self.start + self.len - 1) % H]
                     .receipt
                     .is_some()
-        });
+        })
+    }
+
+    fn process_output(&mut self, raw: &str, t: Translation) -> Result<Event> {
+        if !self.postfix_enabled || H == 0 {
+            return self.emit(t.output, t.next);
+        }
+        let previous = self.acknowledged_postfix();
         let update = postfix::advance(raw, self.state, &self.rules, previous.as_ref())?;
         let event = if let (Some(old), Some(edit)) = (previous, update.replacement) {
             let mut output = Output::new();

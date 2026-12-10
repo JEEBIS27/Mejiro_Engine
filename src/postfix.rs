@@ -1,7 +1,7 @@
 //! Allocation-free connection of consecutive Mejiro grammatical strokes.
 use crate::{
     Mode, Result, RuleStore, State, Stroke, Text,
-    conjugation::{Conjugation, stroke_ending},
+    conjugation::{Conjugation, Honorific, HonorificLookup, stroke_ending},
     ime::{self, AdjectiveEnding, SegmentKind, VerbClass, VerbInfo},
 };
 
@@ -48,7 +48,7 @@ enum Head {
     Past,
     Listing,
     Conditional(Option<Verb>),
-    Renyou,
+    Renyou(Option<Verb>),
 }
 
 /// Conjugation of a derivational ending which produces a new lexical verb.
@@ -105,7 +105,7 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
         return Some(Head::Te);
     }
     match (form, suffix) {
-        (4, "") => Some(Head::Renyou),
+        (4, "") => Some(Head::Renyou(verb)),
         (5, "") => verb.map(Head::Verb),
         (3, "れる") => Some(Head::Passive {
             original: verb?,
@@ -147,6 +147,27 @@ impl Pending {
     pub fn text(&self) -> &str {
         self.text.as_str()
     }
+
+    fn replaceable_stem(&self) -> Option<&str> {
+        if !self.root {
+            return None;
+        }
+        let verb = match &self.head {
+            Head::Verb(verb) | Head::Renyou(Some(verb)) => verb,
+            Head::Passive { original, .. } => original,
+            _ => return None,
+        };
+        let (_, stem) = Conjugation::for_lemma(verb.class, verb.lemma.as_str())?;
+        (!stem.is_empty() && self.text().get(self.active_start..)?.starts_with(stem))
+            .then_some(stem)
+    }
+
+    /// Bare right-hand verb endings share keys with editing commands. An
+    /// immediately preceding, replaceable verb stem gives the ending priority.
+    pub fn uses_commands(&self, raw: &str) -> bool {
+        !matches!(raw, "-T" | "-K" | "-N" | "-Tn" | "-Kn" | "-Nn")
+            || self.replaceable_stem().is_none()
+    }
 }
 
 /// Compare the two kana tails at a UTF-8 boundary, leaving common text in place.
@@ -165,6 +186,7 @@ impl Replacement {
 pub struct Update {
     pub pending: Option<Pending>,
     pub replacement: Option<Replacement>,
+    pub honorific: Option<HonorificLookup>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -202,6 +224,10 @@ impl Copula {
         Some(match (self, form, suffix) {
             (Plain, 6, "た") => "だった",
             (Plain, 0, "ない") => "じゃない",
+            (Plain, 4, "ます") => "です",
+            (PlainPast, 4, "ます") => "でした",
+            (Negative, 4, "ます") => "ではありません",
+            (NegativePast, 4, "ます") => "ではありませんでした",
             (Plain | PlainPast, 0, "なかった")
             | (PlainPast, 0, "ない")
             | (Negative | NegativeContinuative, 6, "た") => "じゃなかった",
@@ -386,7 +412,7 @@ fn adjective(previous: &str, form: usize, suffix: &str) -> Option<Word> {
         (4, "そう") if previous.ends_with("ない") => "さそう",
         (4, "そう") => "そう",
         (4, "げ") => "げ",
-        (4, "さ") => "さ",
+        (4, "さ" | "たさ") => "さ",
         (0, "なくて") => "くなくて",
         (0, "ないで") => "くないで",
         (0, "なきゃ") => "くなきゃ",
@@ -443,10 +469,38 @@ impl Connection {
 }
 
 impl Pending {
+    fn honorific_source(self) -> Option<Verb> {
+        match self.head {
+            Head::Verb(verb) | Head::Passive { derived: verb, .. } | Head::Renyou(Some(verb)) => {
+                Some(verb)
+            }
+            _ => None,
+        }
+    }
+
+    fn attach_honorific(self, honorific: Honorific) -> Option<(Word, Option<Head>, usize, bool)> {
+        let verb = self.honorific_source()?;
+        let stem = verb.inflect(4, "")?;
+        if let Some((text, class)) =
+            honorific.apply_for_source(verb.lemma.as_str(), stem.as_str(), Some(verb.class), None)
+        {
+            if class == Some(VerbClass::Desu)
+                && let Some(noun) = text.as_str().strip_suffix('だ')
+            {
+                return Some((text, Some(Head::Copula(Copula::Plain)), noun.len(), false));
+            }
+            let next = class.map(|class| Head::Verb(Verb { class, lemma: text }));
+            Some((text, next, 0, false))
+        } else {
+            let before = &self.text()[self.active_start..];
+            Some((word(&[before])?, Some(self.head), 0, self.root))
+        }
+    }
+
     fn attach_form(self, form: usize, suffix: &str) -> Option<(Word, Option<Head>, usize, bool)> {
         let before = &self.text()[self.active_start..];
         let active = match self.head {
-            Head::Verb(v) | Head::Passive { derived: v, .. } => Some(v),
+            Head::Verb(v) | Head::Passive { derived: v, .. } | Head::Renyou(Some(v)) => Some(v),
             _ => None,
         };
         let past = matches!(
@@ -536,20 +590,38 @@ impl Pending {
         incoming: Word,
         form: usize,
         suffix: &str,
+        suffix_only: bool,
     ) -> Option<(Word, Option<Head>, usize, bool)> {
         use VerbClass::*;
         let before = &self.text()[self.active_start..];
         let active = match self.head {
-            Head::Verb(v) | Head::Passive { derived: v, .. } => Some(v),
+            Head::Verb(v) | Head::Passive { derived: v, .. } | Head::Renyou(Some(v)) => Some(v),
             _ => None,
         };
         if (verb.class, verb.lemma.as_str()) == (Suru, "する") {
             return self.attach_form(form, suffix);
         }
         let connection = Connection::of(verb, raw);
+        if suffix_only
+            && matches!(connection, Connection::Te)
+            && !matches!(verb.class, Suru | SuruSa)
+            && let Some(stem) = self.replaceable_stem()
+        {
+            let text = word(&[stem, incoming.as_str()])?;
+            let verb = Verb {
+                class: verb.class,
+                lemma: word(&[stem, verb.lemma.as_str()])?,
+            };
+            return Some((
+                text,
+                head(Some(verb), form, suffix, text),
+                0,
+                matches!((form, suffix), (4 | 5, "") | (3, "れる")),
+            ));
+        }
         let link = match (connection, self.head) {
             (Connection::Te | Connection::TeAuxiliary, Head::Te)
-            | (Connection::Renyou, Head::Renyou) => word(&[before])?,
+            | (Connection::Renyou, Head::Renyou(_)) => word(&[before])?,
             (Connection::Te | Connection::TeAuxiliary, _) => active?.inflect(6, "て")?,
             (Connection::Renyou, _) => active?.inflect(4, "")?,
             (Connection::Honorific, Head::Verb(base))
@@ -575,7 +647,7 @@ impl Pending {
             head(Some(verb), form, suffix, incoming),
             link.as_str().len(),
             !matches!(connection, Connection::Honorific)
-                && matches!((form, suffix), (5, "") | (3, "れる")),
+                && matches!((form, suffix), (4 | 5, "") | (3, "れる")),
         ))
     }
 }
@@ -590,10 +662,12 @@ pub fn advance(
 ) -> Result<Update> {
     state.mode = Mode::Kana;
     state = state.with_pending_sokuon(false);
-    let analysis = ime::analyze(raw, state, true, rules)?;
+    let commands = previous.is_none_or(|pending| pending.uses_commands(raw));
+    let analysis = ime::analyze(raw, state, commands, rules)?;
     let mut update = Update {
         pending: None,
         replacement: None,
+        honorific: analysis.honorific_lookup().copied(),
     };
     if analysis.translation.request != crate::Request::Output
         || analysis.translation.next.input_mode != state.input_mode
@@ -643,11 +717,17 @@ pub fn advance(
         .and_then(|s| stroke_ending(&s, state.input_mode));
     let verb = segment.verb.and_then(|info| Verb::from_stroke(text, info));
     let verb_form = form.filter(|(form, _)| {
-        segment.kind == SegmentKind::Verb
+        matches!(segment.kind, SegmentKind::Verb | SegmentKind::FixedKana)
             && segment.verb.is_some_and(|info| {
                 info.class != Some(VerbClass::Desu) && usize::from(info.form) == *form
             })
     });
+    let honorific = Honorific::modifier(raw, state.input_mode);
+    if let Some(honorific) = honorific
+        && let Some(verb) = previous.and_then(|pending| pending.honorific_source())
+    {
+        update.honorific = HonorificLookup::new(honorific, verb.lemma.as_str(), Some(verb.class));
+    }
     let fixed_form = (segment.kind == SegmentKind::FixedKana)
         .then(|| fixed_tail_form(raw, text))
         .flatten();
@@ -661,7 +741,9 @@ pub fn advance(
         active_start = segment.start;
         Some(Head::Adjective)
     } else if let Some(previous) = previous
-        && let Some((modified, next, offset, is_root)) = if segment.kind == SegmentKind::Particle
+        && let Some((modified, next, offset, is_root)) = if let Some(honorific) = honorific {
+            previous.attach_honorific(honorific)
+        } else if segment.kind == SegmentKind::Particle
             && matches!(
                 previous.head,
                 Head::Verb(_)
@@ -682,7 +764,10 @@ pub fn advance(
         } else if let Some((form, suffix)) = fixed_form {
             previous.attach_form(form, suffix)
         } else {
-            verb_form.and_then(|(form, suffix)| previous.attach(raw, verb?, incoming, form, suffix))
+            let suffix_only = segment.verb.is_some_and(|info| info.stem_bytes == Some(0));
+            verb_form.and_then(|(form, suffix)| {
+                previous.attach(raw, verb?, incoming, form, suffix, suffix_only)
+            })
         }
         && let Some(text) = word(&[&previous.text()[..previous.active_start], modified.as_str()])
     {
@@ -699,7 +784,7 @@ pub fn advance(
         root = is_root;
         next
     } else if let Some((form, suffix)) = verb_form {
-        root = matches!((form, suffix), (5, "") | (3, "れる"));
+        root = matches!((form, suffix), (4 | 5, "") | (3, "れる"));
         head(verb, form, suffix, incoming)
     } else {
         None

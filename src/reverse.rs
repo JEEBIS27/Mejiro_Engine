@@ -119,10 +119,12 @@ fn hand_parts() -> Vec<String> {
 
 fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
     let parts = hand_parts();
+    // Empty tails include treatment operators that can replace the whole lemma.
+    // Keep those seeds eligible even when the original verb reading is absent.
     let spoken: Vec<_> = HASH_AUXILIARIES
         .iter()
         .map(|&(form, tail)| {
-            (!tail.is_empty() && target.contains(tail))
+            (tail.is_empty() || target.contains(tail))
                 || (form == 6 && voiced_suffix(tail)
                     .is_some_and(|(voiced, rest)| target.contains(&std::format!("{voiced}{rest}"))))
         })

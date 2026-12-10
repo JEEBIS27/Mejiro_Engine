@@ -1,4 +1,5 @@
 //! Verb inflection shared by stroke translation and dictionary adapters.
+pub use crate::honorific::{HonorificCandidate, HonorificLookup};
 pub use crate::tables::{AUXILIARIES, HASH_AUXILIARIES};
 use crate::{Error, InputMode, Result, Stroke, Text, get, ime::VerbClass, tables::*};
 
@@ -48,13 +49,17 @@ impl PoliteForm {
         let ending = match (self, form, suffix) {
             (Present | Continuative, 6, "た") => "ました",
             (Present, 0, "ない") => "ません",
-            (Present, 0, "なかった") | (Negative, 6, "た") | (Past, 0, "ない") => "ませんでした",
+            (Present, 0, "なかった") | (Negative, 6, "た") | (Past, 0, "ない") => {
+                "ませんでした"
+            }
             (Present | Continuative, 6, "て") => "まして",
             (Negative, 6, "て") => "ませんで",
             (Present | Continuative | Past, 6, "たら") => "ましたら",
             (Present | Continuative | Past, 6, "たり") => "ましたり",
             (Negative | NegativePast, 6, "たり") => "ませんでしたり",
-            (Negative | NegativePast, 6, "たら") | (Present, 0, "なかったら") => "ませんでしたら",
+            (Negative | NegativePast, 6, "たら") | (Present, 0, "なかったら") => {
+                "ませんでしたら"
+            }
             (Present, 7, "") | (Present, 4, "ましょう") => "ましょう",
             (Present, 8, "ば") => "ますれば",
             (Present, 10, "") => "ませ",
@@ -72,21 +77,341 @@ pub fn stroke_ending(stroke: &Stroke<'_>, mode: InputMode) -> Option<(usize, &'s
         hand.consonant.is_empty() && hand.vowel.is_empty() && hand.particle.is_empty()
     };
     match mode {
-        InputMode::Left if empty(stroke.right) && !stroke.star => {
-            LEGACY_AUXILIARIES.get(index(stroke.left.particle)?).copied()
-        }
-        InputMode::Right if empty(stroke.left) && !stroke.hash => {
-            LEGACY_AUXILIARIES.get(index(stroke.right.particle)?).copied()
-        }
+        InputMode::Left if empty(stroke.right) && !stroke.star => LEGACY_AUXILIARIES
+            .get(index(stroke.left.particle)?)
+            .copied(),
+        InputMode::Right if empty(stroke.left) && !stroke.hash => LEGACY_AUXILIARIES
+            .get(index(stroke.right.particle)?)
+            .copied(),
         _ => {
-            let endings = if stroke.hash { HASH_AUXILIARIES } else { AUXILIARIES };
-            endings.get(index(stroke.left.particle)? * 8 + index(stroke.right.particle)?).copied()
+            let endings = if stroke.hash {
+                HASH_AUXILIARIES
+            } else {
+                AUXILIARIES
+            };
+            endings
+                .get(index(stroke.left.particle)? * 8 + index(stroke.right.particle)?)
+                .copied()
         }
     }
 }
 
+/// An explicit treatment or request selected on the two-hand verb grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Honorific {
+    Respectful,
+    Humble,
+    Courteous,
+    Request,
+}
+
+impl Honorific {
+    pub(crate) fn for_stroke(stroke: &Stroke<'_>) -> Option<Self> {
+        Some(
+            match (stroke.hash, stroke.left.particle, stroke.right.particle) {
+                (false, "t", "k") => Self::Respectful,
+                (true, "t", "k") => Self::Humble,
+                (true, "", "k") => Self::Courteous,
+                (true, "t", "ntk") => Self::Request,
+                _ => return None,
+            },
+        )
+    }
+
+    /// A stroke consisting solely of the verb marker and treatment keys.
+    pub fn modifier(raw: &str, mode: InputMode) -> Option<Self> {
+        Self::for_stroke(&bare_verb_modifier(raw, mode)?)
+    }
+
+    pub fn apply<const N: usize>(
+        self,
+        lemma: &str,
+        stem: &str,
+    ) -> Option<(Text<N>, Option<VerbClass>)> {
+        self.apply_for_source(lemma, stem, None, None)
+    }
+
+    /// Forms already recognized as lexical honorific or humble predicates.
+    pub fn has_fixed_treatment(lemma: &str) -> bool {
+        [
+            "ていらっしゃる",
+            "でいらっしゃる",
+            "てらっしゃる",
+            "でらっしゃる",
+            "てくださる",
+            "でくださる",
+            "ていただく",
+            "でいただく",
+            "てさしあげる",
+            "でさしあげる",
+            "ておる",
+            "でおる",
+        ]
+        .iter()
+        .any(|ending| lemma.ends_with(ending))
+            || matches!(
+                lemma,
+                "おっしゃる"
+                    | "いらっしゃる"
+                    | "なさる"
+                    | "くださる"
+                    | "めしあがる"
+                    | "めす"
+                    | "おめしあがりになる"
+                    | "おめしになる"
+                    | "おきにめす"
+                    | "おぼしめす"
+                    | "しろしめす"
+                    | "すごしめす"
+                    | "おおせられる"
+                    | "おおせつける"
+                    | "おいでになる"
+                    | "おいでなさる"
+                    | "おこしになる"
+                    | "おみえになる"
+                    | "ごらんになる"
+                    | "ごらんなさる"
+                    | "おなくなりになる"
+                    | "おかくれになる"
+                    | "もうしあげる"
+                    | "もうす"
+                    | "ぞんじあげる"
+                    | "おめにかける"
+                    | "おめにかかる"
+                    | "さしあげる"
+                    | "いただく"
+                    | "たまわる"
+                    | "はいどくする"
+                    | "はいけんする"
+                    | "はいちょうする"
+                    | "はいじゅする"
+                    | "はいしゃくする"
+                    | "ちょうだいする"
+                    | "いたす"
+                    | "うかがう"
+                    | "まいる"
+                    | "ぞんじる"
+                    | "ござる"
+            )
+    }
+
+    pub fn apply_for_source<const N: usize>(
+        self,
+        lemma: &str,
+        stem: &str,
+        source_class: Option<VerbClass>,
+        selected_surface: Option<&str>,
+    ) -> Option<(Text<N>, Option<VerbClass>)> {
+        use Honorific::*;
+        use VerbClass::*;
+        let selected_surface = selected_surface.filter(|surface| *surface != lemma);
+        let already_treated = (source_class == Some(GodanRHonorific)
+            || Self::has_fixed_treatment(lemma))
+            && !matches!(
+                (lemma, selected_surface),
+                ("うかがう", Some("窺う" | "覗う"))
+            );
+        if lemma.is_empty() || stem.is_empty() || (already_treated && self != Request) {
+            return None;
+        }
+        if let Some(candidate) =
+            crate::honorific::candidates(self, lemma, source_class, selected_surface).next()
+        {
+            return Some((Text::of(candidate.reading).ok()?, Some(candidate.class)));
+        }
+        if crate::honorific::restrict_regular_subject(lemma, selected_surface)
+            || (self == Humble && selected_surface == Some("合う"))
+            || (lemma == "きがする" && matches!(selected_surface, None | Some("気がする")))
+            || (lemma == "いる"
+                && source_class == Some(GodanR)
+                && matches!(selected_surface, None | Some("要る")))
+        {
+            return None;
+        }
+        if self == Request
+            && matches!(
+                (lemma, source_class),
+                ("くださる", Some(GodanRHonorific)) | ("くれる", Some(Kureru))
+            )
+        {
+            return Some((Text::of("ください").ok()?, None));
+        }
+        if already_treated {
+            let (conjugation, root) = Conjugation::for_lemma(source_class?, lemma)?;
+            return Some((conjugation.inflect(root, 6, "てください").ok()?, None));
+        }
+        let compound_ageru = selected_surface.is_some_and(|surface| surface.ends_with("上げる"))
+            || (selected_surface.is_none() && matches!(lemma, "そだてあげる" | "なであげる"));
+        if let Some((link, auxiliary)) = ["いる", "くれる", "もらう", "あげる"]
+            .into_iter()
+            .find_map(|auxiliary| {
+                let link = lemma.strip_suffix(auxiliary)?;
+                (link.ends_with(['て', 'で']) && (auxiliary != "あげる" || !compound_ageru))
+                    .then_some((link, auxiliary))
+            })
+        {
+            let (ending, class) = match (self, auxiliary) {
+                (Respectful, "いる") => ("いらっしゃる", Some(GodanRHonorific)),
+                (Courteous, "いる") => ("おる", Some(GodanR)),
+                (Request, "いる") => ("いてください", None),
+                (Respectful, "くれる") => ("くださる", Some(GodanRHonorific)),
+                (Request, "くれる") => ("ください", None),
+                (Request, "もらう") => ("もらってください", None),
+                (Request, "あげる") => ("あげてください", None),
+                (Humble, "もらう") => ("いただく", Some(GodanK)),
+                (Humble, "あげる") => ("さしあげる", Some(IchidanLower)),
+                _ => return None,
+            };
+            let mut text = Text::new();
+            text.push(link).ok()?;
+            text.push(ending).ok()?;
+            return Some((text, class));
+        }
+        if self == Respectful
+            && matches!(source_class, Some(IchidanUpper | IchidanLower))
+            && matches!(
+                (lemma, selected_surface),
+                ("にる", None | Some("煮る" | "烹る"))
+                    | ("いる", Some("射る" | "鋳る" | "鑄る"))
+                    | ("みる", Some("診る" | "看る"))
+                    | ("える", None | Some("得る" | "獲る"))
+            )
+        {
+            let mut text = Text::of(stem).ok()?;
+            text.push("られる").ok()?;
+            return Some((text, Some(IchidanLower)));
+        }
+        match (self, lemma) {
+            (Request, "いう")
+                if selected_surface.is_none_or(|surface| matches!(surface, "言う" | "云う")) =>
+            {
+                Some((Text::of("おっしゃってください").ok()?, None))
+            }
+            (Request, "みる")
+                if selected_surface.is_none_or(|surface| matches!(surface, "見る" | "観る")) =>
+            {
+                Some((Text::of("ごらんください").ok()?, None))
+            }
+            (Request, "くる") if source_class.is_none_or(|class| class == Kuru) => {
+                Some((Text::of("おこしください").ok()?, None))
+            }
+            _ => self.regular(lemma, stem, source_class),
+        }
+    }
+
+    fn regular<const N: usize>(
+        self,
+        lemma: &str,
+        stem: &str,
+        source_class: Option<VerbClass>,
+    ) -> Option<(Text<N>, Option<VerbClass>)> {
+        use Honorific::*;
+        use VerbClass::*;
+        let nominal = lemma
+            .strip_suffix("する")
+            .filter(|noun| stem.strip_suffix('し') == Some(*noun))
+            .filter(|_| source_class.is_none_or(|class| matches!(class, Suru | SuruSa)));
+        if lemma == "ある" {
+            return None;
+        }
+        let bare_suru = nominal.is_some_and(|stem| {
+            stem.is_empty()
+                || matches!(stem, "こう" | "そう" | "どう" | "ああ")
+                || stem.ends_with(['に', 'を', 'と'])
+        });
+        let prefix = match nominal {
+            Some("でんわ" | "へんじ" | "れい" | "いわい" | "はなし" | "せわ" | "やくそく") => {
+                "お"
+            }
+            Some("あんない" | "せつめい" | "りよう" | "かくにん" | "れんらく" | "ほうこく") => {
+                "ご"
+            }
+            Some(_) => "",
+            None => "お",
+        };
+        let short_stem = stem.chars().count() == 1;
+        let (prefix, stem, suffix, class) = match (self, nominal) {
+            (Respectful, Some(stem @ ("うんてん" | "しっぱい" | "びっくり" | "のっく"))) => {
+                ("", stem, "なさる", Some(GodanRHonorific))
+            }
+            (Respectful, Some("せわ")) => ("お", "せわ", "なさる", Some(GodanRHonorific)),
+            (Humble | Courteous, Some(stem)) if bare_suru => ("", stem, "いたす", Some(GodanS)),
+            (Respectful, Some(stem)) if bare_suru => ("", stem, "なさる", Some(GodanRHonorific)),
+            (Respectful, Some(stem)) if prefix.is_empty() => {
+                ("", stem, "される", Some(IchidanLower))
+            }
+            (Request, Some(stem)) if prefix.is_empty() => ("", stem, "してください", None),
+            (Courteous, Some(stem)) if !prefix.is_empty() => (prefix, stem, "いたす", Some(GodanS)),
+            (Respectful | Request, None) if lemma == "きをつける" => match self {
+                Respectful => ("おきを", "つけ", "になる", Some(GodanR)),
+                _ => ("おきを", "つけ", "ください", None),
+            },
+            (Respectful, None) if (short_stem && lemma != "でる") || source_class == Some(Zuru) =>
+            {
+                let class = source_class?;
+                let (conjugation, root) = Conjugation::for_lemma(class, lemma)?;
+                let (form, suffix) = if matches!(class, IchidanUpper | IchidanLower | Kuru) {
+                    (9, "られる")
+                } else {
+                    (3, "れる")
+                };
+                return Some((
+                    conjugation.inflect(root, form, suffix).ok()?,
+                    Some(IchidanLower),
+                ));
+            }
+            (Request, None) if short_stem || source_class == Some(Zuru) => {
+                let (conjugation, root) = Conjugation::for_lemma(source_class?, lemma)?;
+                return Some((conjugation.inflect(root, 6, "てください").ok()?, None));
+            }
+            (Humble, Some(stem)) if !prefix.is_empty() => (prefix, stem, "する", Some(Suru)),
+            (Humble, None)
+                if !short_stem
+                    && source_class != Some(Zuru)
+                    && !matches!(lemma, "あこがれる" | "うまれる" | "しぬ" | "きをつける") =>
+            {
+                (prefix, stem, "する", Some(Suru))
+            }
+            (Respectful, nominal) => (prefix, nominal.unwrap_or(stem), "になる", Some(GodanR)),
+            (Request, nominal) => (prefix, nominal.unwrap_or(stem), "ください", None),
+            (Courteous | Humble, _) => {
+                let (conjugation, root) = Conjugation::for_lemma(source_class?, lemma)?;
+                return Some((
+                    conjugation.inflect(root, 2, "せていただく").ok()?,
+                    Some(GodanK),
+                ));
+            }
+        };
+        let mut text = Text::new();
+        for part in [prefix, stem, suffix] {
+            text.push(part).ok()?;
+        }
+        Some((text, class))
+    }
+}
+
+fn bare_verb_modifier(raw: &str, mode: InputMode) -> Option<Stroke<'_>> {
+    let stroke = Stroke::parse(raw).ok()?;
+    (mode == InputMode::Both
+        && stroke.star
+        && [stroke.left, stroke.right]
+            .iter()
+            .all(|hand| hand.consonant.is_empty() && hand.vowel.is_empty()))
+    .then_some(stroke)
+}
+
+pub(crate) fn nominalizing_stroke(stroke: &Stroke<'_>) -> bool {
+    stroke.hash && stroke.left.particle == "k" && stroke.right.particle.is_empty()
+}
+
 pub(crate) fn voiced_suffix(suffix: &str) -> Option<(&str, &str)> {
-    for (plain, voiced) in [("て", "で"), ("た", "だ"), ("ちゃ", "じゃ"), ("ちま", "じま"), ("と", "ど")] {
+    for (plain, voiced) in [
+        ("て", "で"),
+        ("た", "だ"),
+        ("ちゃ", "じゃ"),
+        ("ちま", "じま"),
+        ("と", "ど"),
+    ] {
         if let Some(rest) = suffix.strip_prefix(plain) {
             return Some((voiced, rest));
         }
@@ -205,6 +530,29 @@ impl Conjugation {
         let prefix = reading.get(..boundary)?;
         let emitted = reading.get(boundary..)?;
         let conjugation = Self::for_class(class, emitted.chars().next())?;
+        // A few grid endings replace the base rather than appending to it.
+        // Recover their lemma from the same rules used to emit them.
+        let alternative = match (form, emitted) {
+            (8, text) if text.ends_with('ゃ') => Some("ゃ"),
+            (9, text) if text.ends_with("られる") => Some("られる"),
+            (10, text) if text.ends_with('よ') => Some("よ"),
+            (0, text) if text.ends_with("される") || text.ends_with("せられる") => {
+                Some("される")
+            }
+            _ => None,
+        };
+        if let Some(suffix) = alternative
+            && conjugation
+                .inflected_parts("", form, suffix)
+                .and_then(|parts| {
+                    parts
+                        .into_iter()
+                        .try_fold(emitted, |rest, part| rest.strip_prefix(part))
+                })
+                == Some("")
+        {
+            return Some((conjugation, prefix, emitted));
+        }
         let suffix = if form == 4 && class == VerbClass::GodanRHonorific {
             emitted.strip_prefix(['り', 'い'])?
         } else {
@@ -264,11 +612,13 @@ impl Conjugation {
 
     fn base(self, form: usize, suffix: &str) -> Option<&'static str> {
         use VerbClass::*;
-        let honorific_masu = matches!(suffix, "ます" | "ました" | "ません" | "ましょう");
+        let honorific_masu = matches!(
+            suffix,
+            "ます" | "ました" | "ません" | "ませんでした" | "ましょう" | "まして"
+        );
         match (self.class, form) {
             (Suru | SuruSa, 8) if suffix == "ゃ" => Some("すり"),
             (Kuru, 8) if suffix == "ゃ" => Some("くり"),
-            (IchidanUpper | IchidanLower, 8) if suffix == "ゃ" => self.forms.get(8).copied(),
             (_, 8) if suffix == "ゃ" => self.forms.get(4).copied(),
             (GodanRHonorific, 4) if honorific_masu => Some("い"),
             (GodanRHonorific, 10) => Some("い"),
@@ -292,16 +642,30 @@ impl Conjugation {
             let (base, suffix) = match self.class {
                 VerbClass::Suru | VerbClass::SuruSa => ("せ", "よ"),
                 VerbClass::Kuru => ("こ", "よ"),
-                VerbClass::IchidanUpper | VerbClass::IchidanLower | VerbClass::Kureru =>
-                    (self.base(4, "")?, "よ"),
+                VerbClass::IchidanUpper | VerbClass::IchidanLower | VerbClass::Kureru => {
+                    (self.base(4, "")?, "よ")
+                }
                 _ => (self.base(10, "")?, ""),
             };
             return Some([prefix, base, "", suffix]);
         }
         let (base_form, suffix) = match (self.class, form, suffix) {
-            (VerbClass::IchidanUpper | VerbClass::IchidanLower | VerbClass::Kuru, 9, "られる") => (4, "られる"),
+            (VerbClass::IchidanUpper | VerbClass::IchidanLower | VerbClass::Kureru, 8, "ゃ") => {
+                (4, "りゃ")
+            }
+            (VerbClass::IchidanUpper | VerbClass::IchidanLower | VerbClass::Kuru, 9, "られる") => {
+                (4, "られる")
+            }
             (_, 9, "られる") => (9, "る"),
-            (VerbClass::IchidanUpper | VerbClass::IchidanLower | VerbClass::Kuru | VerbClass::Suru | VerbClass::SuruSa, 0, "される") => (2, "せられる"),
+            (
+                VerbClass::IchidanUpper
+                | VerbClass::IchidanLower
+                | VerbClass::Kuru
+                | VerbClass::Suru
+                | VerbClass::SuruSa,
+                0,
+                "される",
+            ) => (2, "せられる"),
             _ => (form, suffix),
         };
         let base = match (self.class, form, suffix) {

@@ -28,7 +28,7 @@ fn composes_known_grammar_and_default_te_form() {
     for (strokes, expected) in [
         (&["TKA-NA*", "n-n*"][..], "はなしていない"),
         (&["TKA-NA*", "nt-t*", "ntk-*"], "はなしたく"),
-        (&["TKAt-NAk*", "-tk*"], "おはなしになりました"),
+        (&["TKAt-NAk*", "-tk*"], "おっしゃいました"),
         (&["#TKAt-NAk*", "-tk*"], "おはなししました"),
         (&["#TKAt-NAntk*"], "おはなしください"),
         (&["TKA-NA*", "nt-t*", "ntk-*", "-n*"], "はなしたくない"),
@@ -58,6 +58,9 @@ fn composes_known_grammar_and_default_te_form() {
         (&["-TNIA*", "-SKI"], "でている"),
         (&["-TNIA*", "K-*", "-n*"], "でてこない"),
         (&["TKA-NA*", "AU-*"], "はなしておもう"),
+        (&["TKA-NA*", "-T"], "はなつ"),
+        (&["TKA-NA*", "-T", "-t*"], "はなった"),
+        (&["TKA-NA*", "-STIA"], "はなれる"),
         (&["YAU-KNU*", "AU-*"], "およいでおもう"),
         (&["TKA-NA*", "TNA-S"], "はなしだす"),
         (&["TKA-NA*", "TU-TNU*", "-SKI"], "はなしつづけている"),
@@ -127,6 +130,140 @@ fn fixed_endings_apply_conditional_and_listing_to_grammatical_tails() {
         let mut text = String::new();
         for stroke in strokes {
             apply(&mut text, input(&mut session, stroke));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+}
+
+#[test]
+fn treatment_and_nominalization_work_directly_and_as_modifiers() {
+    for (strokes, expected) in [
+        (&["t-IUk*"][..], "おっしゃる"),
+        (&["-IU*", "t-k*", "-tk*"], "おっしゃいました"),
+        (&["-IU*", "#t-k*", "-t*"], "もうしあげた"),
+        (&["TKAt-NAk*"], "おっしゃる"),
+        (&["TKA-NA*", "t-k*"], "おっしゃる"),
+        (&["TKA-NA*", "t-k*", "-tk*"], "おっしゃいました"),
+        (&["TKA-NA*", "NA-ST"], "おはなしになる"),
+        (&["YAUt-SKNk*"], "およみになる"),
+        (&["TKA-NA*", "#t-k*", "-tk*"], "おはなししました"),
+        (&["TKAntk-NA*", "-t*"], "はなした"),
+        (&["TKAntk-NA*", "-TKNA"], "はなせば"),
+        (&["TKAn-NA*", "t-k*"], "はなしていらっしゃる"),
+        (&["TKAn-NA*", "#-k*"], "はなしておる"),
+        (&["TKA-NA*", "#t-ntk*"], "おはなしください"),
+        (&["SAUt-k*"], "そうなさる"),
+        (&["SAU-*", "t-k*", "-k*"], "そうなさいます"),
+        (&["#SAU-k*"], "そういたす"),
+        (&["NIt-SUk*"], "おきになさる"),
+        (&["NI-SU*", "t-k*", "-k*"], "おきになさいます"),
+        (&["KUt-k*"], "くださる"),
+        (&["#SKNAUt-k*"], "いただく"),
+        (&["#Kt-ntk*"], "おこしください"),
+        (&["#t-SKNIk*"], "はいけんする"),
+        (&["#TKA-NAk*"], "はなさせていただく"),
+        (&["TKA-NA*", "#-k*", "-t*"], "はなさせていただいた"),
+        (&["AUt-SYAk*"], "おっしゃる"),
+        (&["It-SKk", "#-tk*"], "おっしゃいませんでした"),
+        (&["#AU-SYAtk*"], "おっしゃいませんでした"),
+        (&["TIA-SYAk*"], "てらっしゃいます"),
+        (&["KAt-Kntk", "I-TNA*", "-k*"], "かかせていただきます"),
+        (&["#KA-Kk", "-k*"], "かかせていただきます"),
+        (&["#KA-Kk", "-n*"], "かかせていただかない"),
+        (&["KA-K", "#-k*", "-k*"], "かかせていただきます"),
+        (&["KA-Kk"], "かきます"),
+        (&["t-SKIk"], "いらっしゃる"),
+        (&["t-SKNIk"], "ごらんになる"),
+        (&["t-KIk"], "おめしになる"),
+        (&["It-STk"], ""), // 要る
+        (&["#I-STk"], ""),
+        (&["#KUt-ntk*"], "ください"),
+        (&["#KIt-TUntk*"], "おきをつけください"),
+        (&["#At-KAUk*"], "あこがれさせていただく"),
+        (&["#t-KIk"], "きさせていただく"),
+        (&["#t-KIntk"], "きてください"),
+        (&["TIAt-KNIAk*"], "おそだてあげになる"),
+        (&["#TKAk-NA*"], "はなし"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for raw in strokes {
+            apply(&mut text, input(&mut session, raw));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+    let analysis =
+        mejiro_engine::ime::analyze("#TKAk-NA*", Default::default(), true, &Default::default())
+            .unwrap();
+    assert_eq!(
+        analysis.segments()[0].kind,
+        mejiro_engine::ime::SegmentKind::GeneralAbbreviation
+    );
+    assert_eq!(analysis.segments()[0].context, mejiro_engine::Context::Noun);
+}
+
+#[test]
+fn lexical_treatments_extend_beyond_the_first_choice_and_keep_copula_state() {
+    for (strokes, expected) in [
+        (&["t-KIk*"][..], "おめしになる"),
+        (&["Kt-k*"], "いらっしゃる"),
+        (&["K-*", "t-k*"], "いらっしゃる"),
+        (&["#KIt-Kk*"], "うかがう"),
+        (&["t-NIAk*"], "おやすみになる"),
+        (&["SI-ST*", "n-*", "t-k*"], "ごぞんじだ"),
+        (&["SI-ST*", "n-*", "t-k*", "-k*"], "ごぞんじです"),
+        (&["SI-ST*", "n-*", "#t-k*", "-k*"], "ぞんじあげています"),
+        (&["SI-ST*", "n-*", "#-k*", "-k*"], "ぞんじています"),
+        (&["K-STI*", "#t-k*", "-t*"], "はいしゃくした"),
+        (&["-NI", "t-k*", "-k*"], "にられます"),
+        (&["Y-*", "t-k*", "-k*"], "あいされます"),
+        (&["TKNI-*", "t-k*"], "びっくりなさる"),
+        (&["#TKAt-NAnk*", "t-k*", "-tk*"], "はなしてくださいました"),
+        (&["#YAUt-KNUnt*", "#t-k*", "-t*"], "およいでいただいた"),
+        (&["TKAt-NAn*", "#t-k*", "-t*"], "はなしてさしあげた"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for raw in strokes {
+            apply(&mut text, input(&mut session, raw));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+    let rules = mejiro_engine::RuleStore::new();
+    let initial = mejiro_engine::postfix::advance("K-*", Default::default(), &rules, None).unwrap();
+    let update = mejiro_engine::postfix::advance(
+        "t-k*",
+        Default::default(),
+        &rules,
+        initial.pending.as_ref(),
+    )
+    .unwrap();
+    let lookup = update.honorific.unwrap();
+    assert_eq!(lookup.source_reading(), "くる");
+    assert_eq!(lookup.candidates(None).count(), 5);
+    assert_eq!(
+        lookup.candidates(None).next().unwrap().reading,
+        "いらっしゃる"
+    );
+}
+
+#[test]
+fn derived_endings_apply_the_correct_rules_to_each_base() {
+    for (strokes, expected) in [
+        (&["ntk-SKNInk*"][..], "みりゃ"),
+        (&["-SKNI*", "ntk-nk*"], "みりゃ"),
+        (&["TKAntk-NAnk*"], "はなしゃ"),
+        (&["#TKAk-NAn*"], "はなしたさ"),
+        (&["TKAnt-NAt*", "#k-n*"], "はなしたさ"),
+        (&["#TKAnt-NAn*", "#k-n*"], "はなしづらさ"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for raw in strokes {
+            apply(&mut text, input(&mut session, raw));
         }
         assert_eq!(text, expected, "{strokes:?}");
     }
