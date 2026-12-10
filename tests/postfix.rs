@@ -54,7 +54,7 @@ fn composes_known_grammar_and_default_te_form() {
         (&["SKA-KA", "-STn", "-n*"], "わからなくない"),
         (&["-SY", "-n*"], "しくない"),
         (&["-SKIU", "ntk-t*"], "ければ"),
-        (&["-SYt", "-n*"], "しいはしない"),
+        (&["k-SYt", "-n*"], "しいのはしない"),
         (&["-TNIA*", "-SKI"], "でている"),
         (&["-TNIA*", "K-*", "-n*"], "でてこない"),
         (&["TKA-NA*", "AU-*"], "はなしておもう"),
@@ -506,6 +506,30 @@ fn explicit_adjective_endings_have_matching_inflection_paradigms() {
     }
 }
 
+#[test]
+fn direct_adjective_inflections_accept_postfix() {
+    for (strokes, expected) in [
+        (&["-SYt", "-STIU"][..], "しかったり"),
+        (&["-SYt", "-n*"], "しかったりはしない"),
+        (&["-SYn", "-t*"], "しくなかった"),
+        (&["-SYnt", "-STIU"], "しくなかったり"),
+        (&["-SYnk", "-ntk*"], "しくなくて"),
+        (&["-SKIUnk", "-ntk*"], "くなくて"),
+        (&["-SYntk", "SKA-STA*"], "しくてわらう"),
+        (&["-SYk", "-n*"], "しくなければ"),
+        (&["-SYtk", "-TKNA"], "しかったらば"),
+        (&["-SI", "-tk"], "しくも"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for raw in strokes {
+            apply(&mut text, input(&mut session, raw));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+}
+
 // Exercise all left/right thumb combinations with and without the number bar.
 // The direct translator supplies the unchanged path and the rewrite descriptor
 // supplies the replacement. The Session must emit exactly that result.
@@ -552,7 +576,7 @@ fn every_ending_pairs_with_every_postfix_stroke() {
     // Exercise each explicit adjective ending as well as adjective forms
     // derived by the verb table above.
     for adjective in ["-SY", "-SKIU", "-SI", "-SIU"] {
-        starts.push(adjective.into());
+        starts.extend(keys.map(|thumb| format!("{adjective}{thumb}")));
     }
     starts.extend(
         [

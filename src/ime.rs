@@ -98,6 +98,49 @@ impl VerbClass {
 pub enum AdjectiveEnding {
     Plain,
     Continuative,
+    Past,
+    Negative,
+    NegativePast,
+    NegativeContinuative,
+    Te,
+    Conditional,
+    Tara,
+}
+
+impl AdjectiveEnding {
+    pub(crate) fn from_thumb(thumb: &str) -> Option<Self> {
+        Some(match thumb {
+            "t" => Self::Past,
+            "n" => Self::Negative,
+            "nt" => Self::NegativePast,
+            "nk" => Self::NegativeContinuative,
+            "ntk" => Self::Te,
+            "k" => Self::Conditional,
+            "tk" => Self::Tara,
+            _ => return None,
+        })
+    }
+
+    pub(crate) const fn suffix(self) -> &'static str {
+        match self {
+            Self::Plain => "い",
+            Self::Continuative => "く",
+            Self::Past => "かった",
+            Self::Negative => "くない",
+            Self::NegativePast => "くなかった",
+            Self::NegativeContinuative => "くなく",
+            Self::Te => "くて",
+            Self::Conditional => "ければ",
+            Self::Tara => "かったら",
+        }
+    }
+
+    pub(crate) const fn context(self) -> Context {
+        match self {
+            Self::Plain | Self::Past | Self::Negative | Self::NegativePast => Context::Nominalizable,
+            _ => Context::Incomplete,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -226,6 +226,22 @@ fn general_abbreviation(
     } else {
         None
     };
+    if let Some(ending) = ending
+        && let Some(base) = ending.adjective
+        && s.left.particle.is_empty()
+        && let Some(form) = ime::AdjectiveEnding::from_thumb(s.right.particle)
+    {
+        let stem = ending
+            .reading
+            .strip_suffix(base.suffix())
+            .ok_or(Error::InvalidStroke)?;
+        let mut output = Output::new();
+        output.push_text(stem)?;
+        output.push_text(form.suffix())?;
+        output.context = form.context();
+        ime::mark_fixed_ending(trace, output.text.as_str().len(), output.context, Some(form))?;
+        return Ok(Some(output));
+    }
     let builtin = if direct.is_none() {
         get(ABSTRACT_MAP, full.as_str()).copied().or_else(|| {
             if s.star {

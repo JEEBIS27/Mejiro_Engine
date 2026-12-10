@@ -51,7 +51,7 @@ fn main() -> mejiro_engine::Result<()> {
 
 ## IMEで固定語尾の活用形を扱う
 
-`ime::analyze` が返す `Analysis::adjective_ending(index)` は、指定したセグメントがイ形容詞の固定語尾なら活用形を返します。`-SY`「しい」と `-SKIU`「い」は `Plain`、`-SI`・`-SIU`「しく」は `Continuative` です。助詞が同じストロークにある場合も、活用情報は固定語尾のセグメントに付きます。通常の音入力や、助詞のセグメントでは `None` が返ります。
+`ime::analyze` が返す `Analysis::adjective_ending(index)` は、指定したセグメントがイ形容詞の固定語尾なら活用形を返します。`-SY`「しい」と `-SKIU`「い」は `Plain`、`-SI`・`-SIU`「しく」は `Continuative` です。右手追加音で活用すると、`-SYt`「しかった」は `Past`、`-SYnk`「しくなく」は `NegativeContinuative` になります。助詞が同じストロークにある場合も、活用情報は固定語尾のセグメントに付きます。通常の音入力や、助詞のセグメントでは `None` が返ります。
 
 ## セッションで入力とundoを扱う
 

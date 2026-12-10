@@ -3624,13 +3624,9 @@ impl FixedEnding {
     }
 
     const fn adjective(reading: &'static str, form: crate::ime::AdjectiveEnding) -> Self {
-        let context = match form {
-            crate::ime::AdjectiveEnding::Plain => crate::Context::Nominalizable,
-            crate::ime::AdjectiveEnding::Continuative => crate::Context::Incomplete,
-        };
         Self {
             reading,
-            context,
+            context: form.context(),
             adjective: Some(form),
         }
     }

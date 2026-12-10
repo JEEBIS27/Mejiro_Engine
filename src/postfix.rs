@@ -51,6 +51,16 @@ enum Head {
     Renyou(Option<Verb>),
 }
 
+fn adjective_head(form: AdjectiveEnding) -> Option<Head> {
+    Some(match form {
+        AdjectiveEnding::Past | AdjectiveEnding::NegativePast => Head::Past,
+        AdjectiveEnding::Te => Head::Te,
+        AdjectiveEnding::Conditional => Head::Conditional(None),
+        AdjectiveEnding::Tara => return None,
+        _ => Head::Adjective,
+    })
+}
+
 /// Conjugation of a derivational ending which produces a new lexical verb.
 pub fn derived_verb_class(suffix: &str) -> Option<VerbClass> {
     use VerbClass::*;
@@ -388,28 +398,23 @@ pub fn past_inside_condition<const N: usize>(
     Some(result)
 }
 
-fn adjective(previous: &str, form: usize, suffix: &str) -> Option<Word> {
+/// Attach a conjugational ending to an identified i-adjective tail.
+pub fn adjective_tail<const N: usize>(previous: &str, form: usize, suffix: &str) -> Option<Text<N>> {
+    use AdjectiveEnding::*;
     let regular_stem = previous
         .strip_suffix('い')
         .or_else(|| previous.strip_suffix('く'))?;
-    let normalized;
-    let stem = if let Some(prefix) = previous
-        .strip_suffix("ていい")
-        .or_else(|| previous.strip_suffix("でいい"))
-    {
-        let connector = if previous.ends_with("ていい") {
-            "て"
-        } else {
-            "で"
-        };
-        normalized = word(&[prefix, connector, "よ"])?;
-        normalized.as_str()
+    let ii = previous == "いい" || previous.ends_with("ていい") || previous.ends_with("でいい");
+    let mut result = Text::new();
+    if ii {
+        result.push(previous.strip_suffix("いい")?).ok()?;
+        result.push("よ").ok()?;
     } else {
-        regular_stem
-    };
+        result.push(regular_stem).ok()?;
+    }
     let ending = match (form, suffix) {
-        (4, "") => "く",
-        (4, "そう") if previous.ends_with("ない") => "さそう",
+        (4, "") => Continuative.suffix(),
+        (4, "そう") if ii || previous.ends_with("ない") || previous.ends_with("なく") => "さそう",
         (4, "そう") => "そう",
         (4, "げ") => "げ",
         (4, "さ" | "たさ") => "さ",
@@ -417,19 +422,20 @@ fn adjective(previous: &str, form: usize, suffix: &str) -> Option<Word> {
         (0, "ないで") => "くないで",
         (0, "なきゃ") => "くなきゃ",
         (0, "なけりゃ") => "くなけりゃ",
-        (6, "たら") => "かったら",
+        (6, "たら") => Tara.suffix(),
         (6, "たり") => "かったり",
         (0, "なかったら") => "くなかったら",
-        (0, "ない") => "くない",
-        (0, "なかった") => "くなかった",
+        (0, "ない") => Negative.suffix(),
+        (0, "なかった") => NegativePast.suffix(),
         (0, "なければ") => "くなければ",
-        (0, "なく") => "くなく",
-        (8, "ば") => "ければ",
-        (6, "た") => "かった",
-        (6, "て") => "くて",
+        (0, "なく") => NegativeContinuative.suffix(),
+        (8, "ば") => Conditional.suffix(),
+        (6, "た") => Past.suffix(),
+        (6, "て") => Te.suffix(),
         _ => return None,
     };
-    word(&[stem, ending])
+    result.push(ending).ok()?;
+    Some(result)
 }
 
 #[derive(Clone, Copy)]
@@ -562,7 +568,7 @@ impl Pending {
             return Some((text, head(None, form, ending, text), 0, false));
         }
         let text = match self.head {
-            Head::Adjective => adjective(before, form, suffix)?,
+            Head::Adjective => adjective_tail(before, form, suffix)?,
             Head::Passive { original, .. } if form == 2 => {
                 let causative = original.inflect(2, "せる")?;
                 word(&[
@@ -575,7 +581,7 @@ impl Pending {
             }
             _ => active?.inflect(form, suffix)?,
         };
-        let next = if matches!(self.head, Head::Adjective) && (form, suffix) == (4, "") {
+        let next = if matches!(self.head, Head::Adjective) && matches!((form, suffix), (4, "") | (0, "なく")) {
             Some(Head::Adjective)
         } else {
             head(active, form, suffix, text)
@@ -695,10 +701,7 @@ pub fn advance(
     if segment.end != text.len() {
         return Ok(update);
     }
-    let adjective = matches!(
-        analysis.adjective_ending(ending_index),
-        Some(AdjectiveEnding::Plain | AdjectiveEnding::Continuative)
-    );
+    let adjective = analysis.adjective_ending(ending_index);
     let copula_start = if segment.kind == SegmentKind::Copula {
         Some(segment.start)
     } else {
@@ -709,7 +712,7 @@ pub fn advance(
     };
     let copula =
         copula_start.and_then(|start| Some((start, Copula::from_ending(text.get(start..)?)?)));
-    if segments.len() != 1 && !adjective && copula.is_none() {
+    if segments.len() != 1 && adjective.is_none() && copula.is_none() {
         return Ok(update);
     }
     let form = Stroke::parse(raw)
@@ -737,9 +740,9 @@ pub fn advance(
     let next = if let Some((start, copula)) = copula {
         active_start = start;
         Some(Head::Copula(copula))
-    } else if adjective {
+    } else if let Some(form) = adjective {
         active_start = segment.start;
-        Some(Head::Adjective)
+        adjective_head(form)
     } else if let Some(previous) = previous
         && let Some((modified, next, offset, is_root)) = if let Some(honorific) = honorific {
             previous.attach_honorific(honorific)
