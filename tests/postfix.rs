@@ -30,7 +30,7 @@ fn composes_known_grammar_and_default_te_form() {
         (&["TKA-NA*", "nt-t*", "ntk-*"], "はなしたく"),
         (&["TKA-NA*", "nt-t*", "ntk-*", "-n*"], "はなしたくない"),
         (&["TKAnt-NAtk*", "-ntk*"], "はなしたくて"),
-        (&["TKAnt-NAt*", "S-U"], "はなしたそう"),
+        (&["TKAnt-NAt*", "S-U"], "はなしたいそう"),
         (&["TKAnt-NAk*", "-n*"], "はなしやすくない"),
         (&["TKAnt-NAnk*", "-TKNA"], "はなしにくければ"),
         (&["TKA-NAk*", "-t*"], "はなしました"),
@@ -289,7 +289,6 @@ fn explicit_adjective_endings_have_matching_inflection_paradigms() {
             ("ntk-t*", "ければ"),
             ("-STA", "かったら"),
             ("-STIU", "かったり"),
-            ("S-U", "そう"),
             ("ntk-nt*", "くなければ"),
         ] {
             let mut session = Session::new();

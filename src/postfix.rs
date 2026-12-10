@@ -92,7 +92,7 @@ pub fn derived_verb<'a>(form: usize, suffix: &str, reading: &'a str) -> Option<(
 }
 
 /// Whether an emitted verbal suffix has the paradigm of an i-adjective.
-pub fn adjectival_ending(suffix: &str) -> bool {
+pub(crate) fn adjectival_ending(suffix: &str) -> bool {
     suffix.ends_with("ない")
         || matches!(
             suffix,
@@ -700,9 +700,7 @@ pub fn advance(
         active_start = segment.start;
         Some(Head::Adjective)
     } else if let Some(previous) = previous
-        && let Some((modified, next, offset, is_root)) = if matches!(previous.head, Head::Adjective) && raw == "S-U" && text == "そう" {
-            previous.attach_form(4, "そう")
-        } else if segment.kind == SegmentKind::Particle
+        && let Some((modified, next, offset, is_root)) = if segment.kind == SegmentKind::Particle
             && matches!(
                 previous.head,
                 Head::Verb(_)
