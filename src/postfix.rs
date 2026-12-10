@@ -67,27 +67,45 @@ pub fn derived_verb_class(suffix: &str) -> Option<VerbClass> {
     match suffix {
         "てくる" => Some(Kuru),
         "ていく" => Some(Iku),
-        "てあげる" | "てくれる" | "かねる" | "たげる" | "せられる" | "される" | "える" => {
+        "てあげる" | "てくれる" | "かねる" | "たげる" | "せられる" | "される" | "える" | "うる" | "てる" => {
             Some(IchidanLower)
         }
-        "すぎる" => Some(IchidanUpper),
+        "すぎる" | "ている" => Some(IchidanUpper),
         "ていただく" | "ておく" | "とく" => Some(GodanK),
         "てく" => Some(GodanKSokuon),
         "てくださる" | "ていらっしゃる" | "てらっしゃる" | "なさる" | "おっしゃる" | "ござる" => {
             Some(GodanRHonorific)
         }
-        "てもらう" | "ちまう" => Some(GodanW),
-        "ておる" | "とる" | "たがる" | "きる" | "はる" | "うる" => Some(GodanR),
+        "てもらう" | "ちまう" | "てしまう" | "ちゃう" => Some(GodanW),
+        "ておる" | "とる" | "たがる" | "きる" | "はる" => Some(GodanR),
         "てある" => Some(Aru),
         _ => None,
     }
+}
+
+/// The inflection class and dictionary form of the new predicate.
+pub fn derived_verb<'a>(form: usize, suffix: &str, reading: &'a str) -> Option<(VerbClass, [&'a str; 2])> {
+    use VerbClass::{IchidanLower, IchidanUpper};
+    let class = match (form, suffix) {
+        (2, "せる") => IchidanLower,
+        (9, "る" | "られる") => [IchidanUpper, IchidanLower]
+            .into_iter()
+            .find(|&class| Conjugation::for_lemma(class, reading).is_some())?,
+        _ => derived_verb_class(suffix)?,
+    };
+    let lemma = if suffix == "うる" {
+        [reading.strip_suffix("うる")?, "える"]
+    } else {
+        [reading, ""]
+    };
+    Some((class, lemma))
 }
 
 pub(crate) fn adjectival_ending(suffix: &str) -> bool {
     suffix.ends_with("ない")
         || matches!(
             suffix,
-            "たい" | "やすい" | "にくい" | "づらい" | "がたい" | "てほしい" | "てよい" | "ていい"
+            "たい" | "やすい" | "にくい" | "づらい" | "がたい" | "てほしい" | "てよい" | "ていい" | "なく"
         )
 }
 
@@ -108,8 +126,8 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
     if suffix.ends_with('た') && text.as_str().ends_with(['た', 'だ']) {
         return Some(Head::Past);
     }
-    if let Some(class) = derived_verb_class(suffix) {
-        return Some(Head::Verb(Verb { class, lemma: text }));
+    if let Some((class, lemma)) = derived_verb(form, suffix, text.as_str()) {
+        return Some(Head::Verb(Verb { class, lemma: word(&lemma)? }));
     }
     if suffix.ends_with('て') {
         return Some(Head::Te);
@@ -124,22 +142,6 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
                 lemma: text,
             },
         }),
-        (2, "せる") | (9, "る" | "られる") => Some(Head::Verb(Verb {
-            class: IchidanLower,
-            lemma: text,
-        })),
-        (6, "ている") => Some(Head::Verb(Verb {
-            class: IchidanUpper,
-            lemma: text,
-        })),
-        (6, "てる") => Some(Head::Verb(Verb {
-            class: IchidanLower,
-            lemma: text,
-        })),
-        (6, "てしまう" | "ちゃう") => Some(Head::Verb(Verb {
-            class: GodanW,
-            lemma: text,
-        })),
         _ => None,
     }
 }

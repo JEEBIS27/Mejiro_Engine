@@ -687,6 +687,34 @@ fn polite_postfix_preserves_each_auxiliary_series() {
 }
 
 #[test]
+fn derived_predicates_keep_their_own_inflection_paradigms() {
+    for (strokes, expected) in [
+        (&["tk-*", "-n*"][..], "できない"),
+        (&["tk-*", "-tk*"], "できました"),
+        (&["tk-*", "-ntk*"], "できて"),
+        (&["tk-*", "-TKNA"], "できれば"),
+        (&["TKAtk-NA*", "-n*"], "はなせない"),
+        (&["TKA-NA*", "tk-*", "-n*"], "はなせない"),
+        (&["SAUtk-*", "-n*"], "そうできない"),
+        (&["TKAt-NA*", "-n*"], "はなさせない"),
+        (&["TKAk-NA*", "-n*"], "はなされない"),
+        (&["#TKAtk-NAn*", "-n*"], "はなしえない"),
+        (&["#TKAtk-NAn*", "-TKNA"], "はなしえれば"),
+        (&["TKAn-NA*", "-n*"], "はなしていない"),
+        (&["#TKAn-NA*", "-t*"], "はなしてた"),
+        (&["#TKAnk-NAn*", "-t*"], "はなしといた"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for raw in strokes {
+            apply(&mut text, input(&mut session, raw));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+}
+
+#[test]
 fn rewrite_undo_restores_previous_stroke_and_continuity_in_romaji() {
     let mut session = Session::new();
     session.set_postfix(true);
