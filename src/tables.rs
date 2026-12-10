@@ -1602,7 +1602,7 @@ pub const VERB_MAP: &[(&str, &[&str])] = &[
     ("TIA-KNIA", &["そだてあ", "ge"]),
     ("TIA-KAU", &["たてこも", "r"]),
     ("TIA-SA", &["すてさ", "r"]),
-    ("TIA-SYA", &["てらっしゃ", "r"]),
+    ("TIA-SYA", &["てらっしゃ", "r-hon"]),
     ("TIA-SNI", &["てん", "zi"]),
     ("TIA-SU", &["てっ", "sh"]),
     ("TIA-SNU", &["てなず", "ke"]),

@@ -638,9 +638,20 @@ pub fn advance(
     if segments.len() != 1 && !adjective && copula.is_none() {
         return Ok(update);
     }
-    let form = Stroke::parse(raw)
-        .ok()
-        .and_then(|s| stroke_ending(&s, state.input_mode));
+    let form = Stroke::parse(raw).ok().and_then(|stroke| {
+        // A humble shortcut without a lexical replacement may emit ～ます.
+        // Use the emitted form, not the dictionary form of the reserved slot.
+        if stroke.hash
+            && stroke.right.particle == "k"
+            && matches!(stroke.left.particle, "" | "t")
+            && segment.verb.is_some_and(|info| info.form == 4)
+            && text.ends_with("ます")
+        {
+            Some((4, "ます"))
+        } else {
+            stroke_ending(&stroke, state.input_mode)
+        }
+    });
     let verb = segment.verb.and_then(|info| Verb::from_stroke(text, info));
     let verb_form = form.filter(|(form, _)| {
         segment.kind == SegmentKind::Verb

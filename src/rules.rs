@@ -657,6 +657,192 @@ fn observed_fixed_suru(
     )?;
     Ok(text)
 }
+#[derive(Clone, Copy)]
+enum Keigo {
+    Respect,
+    Humble,
+    Deferential,
+    Request,
+}
+
+impl Keigo {
+    fn from_keys(hash: bool, left: &str, right: &str) -> Option<Self> {
+        Some(match (hash, left, right) {
+            (false, "t", "k") => Self::Respect,
+            (true, "t", "k") => Self::Humble,
+            (true, "", "k") => Self::Deferential,
+            (true, "t", "ntk") => Self::Request,
+            _ => return None,
+        })
+    }
+
+    /// Entries match both kana and inflection class. This separates 居る from
+    /// 要る and する from 擦る without pretending kana settle every homophone.
+    fn specific(self, lemma: &str, class: Class) -> Option<(&'static str, Option<Class>)> {
+        use Class::*;
+        use Keigo::*;
+        let (text, class) = match (self, lemma, class) {
+            (Respect, "いう", GodanW) => ("おっしゃる", GodanRHonorific),
+            (Respect, "する", Suru) => ("なさる", GodanRHonorific),
+            (Respect, "いく", Iku)
+            | (Respect, "くる", Kuru)
+            | (Respect, "いる", IchidanUpper) => ("いらっしゃる", GodanRHonorific),
+            (Respect, "たべる", IchidanLower) | (Respect, "のむ", GodanM) => ("めしあがる", GodanR),
+            (Respect, "みる", IchidanUpper) => ("ごらんになる", GodanR),
+            (Respect, "くれる", Kureru) => ("くださる", GodanRHonorific),
+            (Humble, "いう", GodanW) => ("もうしあげる", IchidanLower),
+            (Humble, "いく", Iku)
+            | (Humble, "くる", Kuru)
+            | (Humble, "たずねる", IchidanLower) => ("うかがう", GodanW),
+            (Humble, "みる", IchidanUpper) => ("はいけんする", Suru),
+            (Humble, "もらう", GodanW)
+            | (Humble, "たべる", IchidanLower)
+            | (Humble, "のむ", GodanM) => ("いただく", GodanK),
+            (Humble | Deferential, "する", Suru) => ("いたす", GodanS),
+            (Deferential, "いう", GodanW) => ("もうす", GodanS),
+            (Deferential, "いく", Iku) | (Deferential, "くる", Kuru) => ("まいる", GodanR),
+            (Deferential, "いる", IchidanUpper) => ("おる", GodanR),
+            (Deferential, "ある", Aru) => ("ござる", GodanRHonorific),
+            (Deferential, "おもう", GodanW) => ("ぞんじる", IchidanUpper),
+            (Request, "する", Suru) => return Some(("してください", None)),
+            (Request, "みる", IchidanUpper) => return Some(("ごらんください", None)),
+            (Request, "くる", Kuru) => return Some(("おこしください", None)),
+            (Request, "くれる", Kureru)
+            | (Request, "くださる", GodanRHonorific) => return Some(("ください", None)),
+            _ => return None,
+        };
+        Some((text, Some(class)))
+    }
+
+    fn render(self, base: Text, class: Class, trace: &mut Option<&mut Trace>) -> Result<Text> {
+        use Class::*;
+        use Keigo::*;
+        let lemma = base.as_str();
+        let output = |text: Text, class: Option<Class>, form, trace: &mut Option<&mut Trace>| {
+            let boundary = class.and_then(|c| {
+                Conjugation::for_lemma(c, text.as_str()).map(|(_, stem)| stem.len())
+            });
+            observed_verb(text, class, boundary, form, trace)
+        };
+        if let Some((text, class)) = self.specific(lemma, class) {
+            return output(Text::of(text)?, class, 5, trace);
+        }
+        let Some((conjugation, root)) = Conjugation::for_lemma(class, lemma) else {
+            return output(base, Some(class), 5, trace);
+        };
+        let polite = |trace: &mut Option<&mut Trace>| {
+            let stem = root.len() + if class == Iku { "い".len() } else { 0 };
+            observed_verb(conjugation.inflect(root, 4, "ます")?, Some(class), Some(stem), 4, trace)
+        };
+        let te_request = |trace: &mut Option<&mut Trace>| {
+            output(conjugation.inflect(root, 6, "てください")?, None, 5, trace)
+        };
+        // Avoid applying another productive prefix to a lexical honorific.
+        let already_polite = class == GodanRHonorific
+            || matches!(
+                (lemma, class),
+                ("てらっしゃる" | "ていらっしゃる", _)
+                    | ("いたす" | "もうす", GodanS)
+                    | ("いただく", GodanK)
+                    | ("まいる" | "めしあがる", GodanR)
+                    | ("もうしあげる" | "ぞんじあげる" | "さしあげる", IchidanLower)
+                    | ("ぞんじる", IchidanUpper)
+            );
+        if already_polite {
+            return match self {
+                Deferential => polite(trace),
+                Request => te_request(trace),
+                Respect | Humble => output(base, Some(class), 5, trace),
+            };
+        }
+
+        if matches!(class, Suru | SuruSa) {
+            // Kana alone cannot tell whether a サ変 stem takes ご. Keep the
+            // prefix on the nominal phrase only for known productive examples.
+            if matches!(root, "あんない" | "せつめい" | "りよう" | "かくにん" | "れんらく" | "ほうこく") {
+                let (ending, class) = match self {
+                    Respect => ("になる", Some(GodanR)),
+                    Humble => ("する", Some(Suru)),
+                    Deferential => ("いたす", Some(GodanS)),
+                    Request => ("ください", None),
+                };
+                return output(join(&["ご", root, ending])?, class, 5, trace);
+            }
+            if root == "きが" {
+                return match self {
+                    Respect => output(base, Some(class), 5, trace),
+                    Humble | Deferential => polite(trace),
+                    Request => te_request(trace),
+                };
+            }
+            if matches!(self, Request) {
+                return te_request(trace);
+            }
+            if matches!(root, "そう" | "どう" | "こう" | "きに" | "ことに" | "ように" | "と") {
+                let (ending, class) = if matches!(self, Respect) {
+                    ("なさる", GodanRHonorific)
+                } else {
+                    ("いたす", GodanS)
+                };
+                return output(join(&[root, ending])?, Some(class), 5, trace);
+            }
+            return match self {
+                Respect => output(join(&[root, "される"])?, Some(IchidanLower), 5, trace),
+                Humble | Deferential => polite(trace),
+                Request => unreachable!(),
+            };
+        }
+
+        if matches!(lemma, "ていく" | "てくる" | "ておく" | "てしまう" | "てもらう" | "てくれる" | "している")
+        {
+            return match self {
+                Respect => output(base, Some(class), 5, trace),
+                Humble | Deferential => polite(trace),
+                Request => te_request(trace),
+            };
+        }
+
+        if matches!(self, Deferential)
+            || matches!(self, Humble) && matches!(lemma, "あこがれる" | "しぬ" | "うまれる" | "ある" | "いる" | "きをつける")
+        {
+            return polite(trace);
+        }
+
+        let continuative: Text = conjugation.inflect(root, 4, "")?;
+        let stem = continuative.as_str();
+        // A one-mora stem is not a safe お～になる／お～する base.
+        if stem.chars().count() < 2 || matches!(class, Zuru) || lemma == "しぬ" {
+            return match self {
+                Respect if lemma == "しぬ" => output(Text::of("おなくなりになる")?, Some(GodanR), 5, trace),
+                Respect => {
+                    let form = if matches!(class, IchidanUpper | IchidanLower | Kureru | Kuru) {
+                        conjugation.inflect(root, 9, "られる")?
+                    } else {
+                        conjugation.inflect(root, 3, "れる")?
+                    };
+                    output(form, Some(IchidanLower), 5, trace)
+                }
+                Humble | Deferential => polite(trace),
+                Request => te_request(trace),
+            };
+        }
+
+        // お気をつけください is idiomatic; つける remains the verbal head.
+        let (prefix, stem) = if lemma == "きをつける" {
+            ("おきを", "つけ")
+        } else {
+            ("お", stem)
+        };
+        let (ending, class) = match self {
+            Respect => ("になる", Some(GodanR)),
+            Humble => ("する", Some(Suru)),
+            Request => ("ください", None),
+            Deferential => unreachable!(),
+        };
+        output(join(&[prefix, stem, ending])?, class, 5, trace)
+    }
+}
+
 fn verb(
     s: &Stroke<'_>,
     key: &str,
@@ -668,48 +854,17 @@ fn verb(
 ) -> Result<Text> {
     let l = s.left.particle;
     let r = s.right.particle;
-    if matches!((s.hash, l, r), (_, "t", "k") | (true, "", "k") | (true, "t", "ntk")) {
+    if let Some(operation) = Keigo::from_keys(s.hash, l, r) {
         let mut base = *s;
         base.hash = false;
         base.left.particle = "";
         base.right.particle = "";
-        let lemma = verb(&base, key, left, left_syllable, right, rules, &mut None)?;
-        let lemma = lemma.as_str();
-        if lemma.is_empty() {
-            return Ok(Text::new());
+        let mut metadata = Trace::default();
+        let lemma = verb(&base, key, left, left_syllable, right, rules, &mut Some(&mut metadata))?;
+        if let Some(class) = metadata.verb_info().and_then(|info| info.class) {
+            return operation.render(lemma, class, trace);
         }
-        let (text, class) = match (s.hash, l, r, lemma) {
-            (false, "t", "k", "いう") => (Text::of("おっしゃる")?, Class::GodanRHonorific),
-            (false, "t", "k", "する") => (Text::of("なさる")?, Class::GodanRHonorific),
-            (false, "t", "k", "いく" | "くる" | "いる") => (Text::of("いらっしゃる")?, Class::GodanRHonorific),
-            (false, "t", "k", "たべる" | "のむ") => (Text::of("めしあがる")?, Class::GodanR),
-            (false, "t", "k", "みる") => (Text::of("ごらんになる")?, Class::GodanR),
-            (true, "t", "k", "いう") => (Text::of("もうしあげる")?, Class::IchidanLower),
-            (true, "t", "k", "いく" | "くる") => (Text::of("うかがう")?, Class::GodanW),
-            (true, "", "k", "いう") => (Text::of("もうす")?, Class::GodanS),
-            (true, "", "k", "する") => (Text::of("いたす")?, Class::GodanS),
-            (true, "", "k", "いく" | "くる") => (Text::of("まいる")?, Class::GodanR),
-            (true, "", "k", "いる") => (Text::of("おる")?, Class::GodanR),
-            (true, "", "k", "ある") => (Text::of("ござる")?, Class::GodanRHonorific),
-            (true, "", "k", _) => return Ok(Text::new()),
-            (true, "t", "ntk", "する") => return observed_verb(Text::of("してください")?, None, None, 5, trace),
-            _ => {
-                base.left.particle = "ntk";
-                let stem = verb(&base, key, left, left_syllable, right, rules, &mut None)?;
-                let (prefix, stem) = match stem.as_str().strip_suffix('し') {
-                    Some(noun) if lemma.strip_suffix("する") == Some(noun) && !noun.is_empty() => ("ご", noun),
-                    _ => ("お", stem.as_str()),
-                };
-                let (suffix, class) = match (s.hash, r) {
-                    (false, _) => ("になる", Class::GodanR),
-                    (true, "k") => ("する", Class::Suru),
-                    _ => return observed_verb(join(&[prefix, stem, "ください"])?, None, None, 5, trace),
-                };
-                (join(&[prefix, stem, suffix])?, class)
-            }
-        };
-        let boundary = Conjugation::for_lemma(class, text.as_str()).map(|(_, stem)| stem.len());
-        return observed_verb(text, Some(class), boundary, 5, trace);
+        return Ok(Text::new());
     }
     let (i, suffix) = stroke_ending(s, InputMode::Both).ok_or(Error::InvalidStroke)?;
     let rc = value(CONSONANTS, s.right.consonant);
@@ -1538,6 +1693,27 @@ fn finish_one_hand(
 #[cfg(test)]
 mod verb_tests {
     use super::*;
+
+    #[test]
+    fn every_builtin_verb_handles_all_four_keigo_operations() {
+        let rules = RuleStore::new();
+        for &(key, _) in VERB_MAP {
+            let (left, right) = key.split_once('-').unwrap();
+            for (bar, lp, rp) in [
+                ("", "t", "k"),
+                ("#", "t", "k"),
+                ("#", "", "k"),
+                ("#", "t", "ntk"),
+            ] {
+                let stroke = join(&[bar, left, lp, "-", right, rp, "*"]).unwrap();
+                let stroke = stroke.as_str();
+                let analysis = ime::analyze(stroke, State::default(), true, &rules)
+                    .unwrap_or_else(|err| panic!("{stroke}: {err:?}"));
+                assert!(!analysis.canonical_text.as_str().is_empty(), "{stroke}");
+                assert_eq!(analysis.segments()[0].kind, Kind::Verb, "{stroke}");
+            }
+        }
+    }
 
     fn stroke_order(key: &str) -> Text {
         let s = Stroke::parse(key).unwrap();

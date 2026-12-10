@@ -161,6 +161,10 @@ impl Default for Segment {
     }
 }
 impl Trace {
+    pub(crate) fn verb_info(&self) -> Option<VerbInfo> {
+        self.segments[..self.len].last()?.verb
+    }
+
     pub(crate) fn push(
         &mut self,
         start: usize,

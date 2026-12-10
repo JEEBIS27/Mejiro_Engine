@@ -264,7 +264,7 @@ impl Conjugation {
 
     fn base(self, form: usize, suffix: &str) -> Option<&'static str> {
         use VerbClass::*;
-        let honorific_masu = matches!(suffix, "ます" | "ました" | "ません" | "ましょう");
+        let honorific_masu = matches!(suffix, "ます" | "ました" | "ません" | "ませんでした" | "ましょう");
         match (self.class, form) {
             (Suru | SuruSa, 8) if suffix == "ゃ" => Some("すり"),
             (Kuru, 8) if suffix == "ゃ" => Some("くり"),

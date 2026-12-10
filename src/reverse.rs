@@ -121,8 +121,19 @@ fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
     let parts = hand_parts();
     let spoken: Vec<_> = HASH_AUXILIARIES
         .iter()
-        .map(|&(form, tail)| {
-            (!tail.is_empty() && target.contains(tail))
+        .enumerate()
+        .map(|(idx, &(form, tail))| {
+            let reserved = match (
+                PARTICLE_KEY_LIST[idx / PARTICLE_KEY_LIST.len()],
+                PARTICLE_KEY_LIST[idx % PARTICLE_KEY_LIST.len()],
+            ) {
+                ("", "k") => &["もうす", "まいる", "おる", "ござる", "ぞんじる", "いたす", "ます"][..],
+                ("t", "k") => &["する", "もうしあげる", "うかがう", "いただく", "いたす", "ます"],
+                ("t", "ntk") => &["ください"],
+                _ => &[],
+            };
+            reserved.iter().any(|suffix| target.contains(suffix))
+                || (!tail.is_empty() && target.contains(tail))
                 || (form == 6 && voiced_suffix(tail)
                     .is_some_and(|(voiced, rest)| target.contains(&std::format!("{voiced}{rest}"))))
         })
