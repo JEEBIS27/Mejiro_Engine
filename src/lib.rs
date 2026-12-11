@@ -11,8 +11,8 @@ pub mod reverse;
 
 pub mod conjugation;
 pub mod ffi;
-pub mod ime;
 mod honorific;
+pub mod ime;
 pub mod postfix;
 mod tables;
 pub const MACRO_KEYS: &[&str] = &["n", "t", "k", "nt", "nk", "tk", "ntk"];

@@ -2,8 +2,8 @@
 //! Candidate strokes are always checked with the forward translator, including
 //! runtime dictionary overlays and state carried across strokes.
 use crate::conjugation::voiced_suffix;
-use crate::tables::HASH_AUXILIARIES;
 use crate::rules::{builtin_general_pair, fixed_ending};
+use crate::tables::HASH_AUXILIARIES;
 use crate::tables::{
     ABSTRACT_MAP, ABSTRACT_MAP_LEFT, ABSTRACT_MAP_RIGHT, CONSONANTS, DEMONSTRATIVES,
     EXCEPTION_KANA, FIXED_ENDINGS, MINOR_DIPHTHONGS, PARTICLE_KEY_LIST, VERB_MAP,
@@ -125,8 +125,10 @@ fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
         .iter()
         .map(|&(form, tail)| {
             (tail.is_empty() || target.contains(tail))
-                || (form == 6 && voiced_suffix(tail)
-                    .is_some_and(|(voiced, rest)| target.contains(&std::format!("{voiced}{rest}"))))
+                || (form == 6
+                    && voiced_suffix(tail).is_some_and(|(voiced, rest)| {
+                        target.contains(&std::format!("{voiced}{rest}"))
+                    }))
         })
         .collect();
     let mut raw = BTreeSet::new();
@@ -391,7 +393,10 @@ fn classify(raw: &str, rules: &RuleStore) -> Kind {
     }
     if s.hash
         && let Ok(analysis) = crate::ime::analyze(raw, State::default(), false, rules)
-        && analysis.segments().iter().any(|segment| segment.verb.is_some())
+        && analysis
+            .segments()
+            .iter()
+            .any(|segment| segment.verb.is_some())
     {
         return Kind::Verb;
     }
@@ -413,16 +418,15 @@ fn classify(raw: &str, rules: &RuleStore) -> Kind {
     let lk = std::format!("{}{}", l.consonant, l.vowel);
     let left_rule = rules.find(RuleKind::GeneralLeft, &lk);
     let right_rule = rules.find(RuleKind::GeneralRight, &rk);
-    let left_general = left_rule
-        .map(|e| !e.hidden)
-        .unwrap_or_else(|| {
-            ABSTRACT_MAP_LEFT.iter().any(|(k, _)| *k == lk)
-                || demonstrative_left(l.consonant, l.vowel).is_some()
-        });
+    let left_general = left_rule.map(|e| !e.hidden).unwrap_or_else(|| {
+        ABSTRACT_MAP_LEFT.iter().any(|(k, _)| *k == lk)
+            || demonstrative_left(l.consonant, l.vowel).is_some()
+    });
     let right_general = right_rule
         .map(|e| !e.hidden)
         .unwrap_or_else(|| ABSTRACT_MAP_RIGHT.iter().any(|(k, _)| *k == rk));
-    let pair = left_general && right_general
+    let pair = left_general
+        && right_general
         && (left_rule.is_some() || right_rule.is_some() || builtin_general_pair(&lk, &rk));
     if direct || s.star && pair {
         return Kind::General;

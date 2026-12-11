@@ -92,6 +92,7 @@ fn copulas_and_explicit_adjective_endings_take_postfix_forms() {
         (&["-SKIU", "-ntk*"], "くて"),
         (&["-SKIU", "ntk-t*"], "ければ"),
         (&["-SKIU", "nt-k*"], "そう"),
+        (&["TKAnt-NAt*", "S-U"], "はなしたいそう"),
     ] {
         let mut session = Session::new();
         session.set_postfix(true);
@@ -293,7 +294,8 @@ fn new_verb_derivations_keep_their_own_conjugation() {
 #[test]
 fn particles_and_nested_endings_preserve_the_existing_scope() {
     for (strokes, expected) in [
-        (&["-SN", "tk-"][..], "なんで"),
+        (&["-SN", "tk-"][..], "だで"),
+        (&["-SN", "-t"], "だは"),
         (&["-SN", "tk-k"], "なので"),
         (&["-SN", "tk-nk"], "なので、"),
         (&["-SNn", "k-k"], "じゃないのが"),
@@ -334,12 +336,12 @@ fn particles_and_nested_endings_preserve_the_existing_scope() {
         (&["-SY", "nt-k"], "しいのと"),
         (&["-SY", "ntk-k"], "しいのか"),
         (&["-SY", "k-", "-k"], "しいのが"),
-        (&["-SY", "-t"], "しいんは"),
+        (&["-SY", "-t"], "しいは"),
         (&["-SY", "k-", "tk-"], "しいので"),
         (&["-SI", "-t"], "しくは"),
-        (&["TKA-NAt*", "-t"], "はなしたんは"),
-        (&["TKA-NAn*", "tk-"], "はなさないんで"),
-        (&["YAU-KNUt*", "-t"], "およいだんは"),
+        (&["TKA-NAt*", "-t"], "はなしたは"),
+        (&["TKA-NAn*", "tk-"], "はなさないで"),
+        (&["YAU-KNUt*", "-t"], "およいだは"),
         (&["TKA-NAt*", "-n*"], "はなしたりはしない"),
         (&["TKA-NA*", "-n*", "-t*"], "はなさなかった"),
         (&["TKA-NAt*", "-t*"], "はなしたりした"),
@@ -436,16 +438,10 @@ fn particle_postfix_preserves_explicit_forms_across_the_particle_table() {
                     continue;
                 }
                 let ending = output.text.as_str();
-                let (particle, comma) = ending
-                    .strip_suffix('、')
-                    .map_or((ending, ""), |p| (p, "、"));
+                let particle = ending.strip_suffix('、').unwrap_or(ending);
                 for (base, copula) in [("たのしい", false), ("べんりだ", true)] {
                     let expected = match (copula, particle) {
-                        (false, "は") => format!("たのしいんは{comma}"),
-                        (false, "で") => format!("たのしいんで{comma}"),
                         (false, "を" | "をも") => format!("たのしいの{ending}"),
-                        (true, "は") => format!("べんりなんは{comma}"),
-                        (true, "で") => format!("べんりなんで{comma}"),
                         (true, "を" | "をも") => format!("べんりなの{ending}"),
                         (true, "では" | "でも") => format!("べんり{ending}"),
                         (
@@ -749,5 +745,52 @@ fn literal_enter_and_an_explicit_boundary_interrupt_the_rewrite() {
         assert_eq!(event.erase_units, 0);
         assert_eq!(event.inserted_units, None);
         assert_eq!(event.output.text.as_str(), "おもう");
+    }
+}
+
+#[test]
+fn automatic_verb_connections_choose_one_continuative_or_te_form() {
+    for (strokes, expected) in [
+        (&["TKA-NA*", "A-U"][..], "はなしあう"),
+        (&["TKA-NA*", "A-U", "-t*"], "はなしあった"),
+        (&["TKAntk-NA*", "A-U"], "はなしあう"),
+        (&["AU-U", "KAU-SKN*"], "おいこむ"),
+        (&["AU-U", "KAU-SKN*", "-t*"], "おいこんだ"),
+        (&["YA-ST", "TKA-*"], "やりはじめる"),
+        (&["AU-*", "TNA-S"], "おもいだす"),
+        (&["SKNAU-T*", "KA-IA*"], "もちかえる"),
+        (&["SKNAU-Tntk*", "KA-IA*"], "もってかえる"),
+        (&["TKA-NA*", "-SKNI"], "はなしてみる"),
+        (&["A-U", "AU-*"], "あうおもう"),
+        (&["YA-ST", "TAU-ntk*"], "やるとして"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for stroke in strokes {
+            apply(&mut text, input(&mut session, stroke));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+}
+
+#[test]
+fn lexical_endings_with_restricted_predecessors_do_not_join_indiscriminately() {
+    use mejiro_engine::{Context, RuleKind};
+    for (first, row, expected) in [("ま", "t", "まちわびる"), ("た", "be", "たべてわびる")]
+    {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        session
+            .set_rule(RuleKind::Verb, "KA-KNA", first, row, Context::Unknown)
+            .unwrap();
+        session
+            .set_rule(RuleKind::Verb, "KI-KNA", "わ", "bi", Context::Unknown)
+            .unwrap();
+        let mut text = String::new();
+        for stroke in ["KA-KNA*", "KI-KNA*"] {
+            apply(&mut text, input(&mut session, stroke));
+        }
+        assert_eq!(text, expected);
     }
 }

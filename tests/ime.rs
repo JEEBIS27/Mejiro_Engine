@@ -648,9 +648,15 @@ fn honorific_analysis_keeps_distinct_outputs_and_filters_source_senses() {
     assert_eq!(care.0.as_str(), "おせわなさる");
     for (surface, expected) in [("気がする", None), ("帰臥する", Some("きがされる"))] {
         let actual = Honorific::Respectful.apply_for_source::<128>(
-            "きがする", "きがし", Some(VerbClass::Suru), Some(surface),
+            "きがする",
+            "きがし",
+            Some(VerbClass::Suru),
+            Some(surface),
         );
-        assert_eq!(actual.as_ref().map(|(reading, _)| reading.as_str()), expected);
+        assert_eq!(
+            actual.as_ref().map(|(reading, _)| reading.as_str()),
+            expected
+        );
     }
     assert!(
         Honorific::Respectful
@@ -683,11 +689,17 @@ fn reverse_includes_lexical_and_productive_treatment_shortcuts() {
         ("もうしあげる", &["#t-IUk*"][..]),
         ("おはなしする", &["#TKAt-NAk*"][..]),
         ("おはなしください", &["#TKAt-NAntk*"][..]),
-        ("かかせていただく", &["#KA-Kk", "#KA-Kk*", "#Kt-Kk*", "#K-Kk*"][..]),
+        (
+            "かかせていただく",
+            &["#KA-Kk", "#KA-Kk*", "#Kt-Kk*", "#K-Kk*"][..],
+        ),
     ] {
         let result = mejiro_engine::reverse::lookup(reading, &[], &rules).unwrap();
         assert!(
-            result.all.iter().any(|candidate| strokes.contains(&candidate.strokes.as_str())),
+            result
+                .all
+                .iter()
+                .any(|candidate| strokes.contains(&candidate.strokes.as_str())),
             "{reading}: {:?}",
             result.all,
         );
@@ -698,7 +710,13 @@ fn reverse_includes_lexical_and_productive_treatment_shortcuts() {
 fn overlay_verbs_share_lexical_and_productive_honorific_rules() {
     let mut session: mejiro_engine::Session = mejiro_engine::Session::new();
     session
-        .set_rule(mejiro_engine::RuleKind::Verb, "KA-KNA", "あんない", "sh", Context::Unknown)
+        .set_rule(
+            mejiro_engine::RuleKind::Verb,
+            "KA-KNA",
+            "あんない",
+            "sh",
+            Context::Unknown,
+        )
         .unwrap();
     for (stroke, expected) in [
         ("KAt-KNAk*", "ごあんないになる"),
@@ -767,10 +785,18 @@ fn adjective_endings_preserve_their_form_and_provenance() {
         ] {
             let stroke = format!("{key}{thumb}");
             let analysis = analyze(&stroke, State::default(), true, &rules).unwrap();
-            assert_eq!(analysis.canonical_text.as_str(), format!("{stem}{ending}"), "{stroke}");
+            assert_eq!(
+                analysis.canonical_text.as_str(),
+                format!("{stem}{ending}"),
+                "{stroke}"
+            );
             assert_eq!(analysis.adjective_ending(0), Some(form), "{stroke}");
             assert_eq!(analysis.segments().len(), 1, "{stroke}");
-            assert_eq!(analysis.segments()[0].kind, SegmentKind::FixedKana, "{stroke}");
+            assert_eq!(
+                analysis.segments()[0].kind,
+                SegmentKind::FixedKana,
+                "{stroke}"
+            );
         }
     }
     for (stroke, expected) in [

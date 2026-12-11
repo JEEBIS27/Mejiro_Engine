@@ -598,6 +598,14 @@ impl Conjugation {
         self.forms[5]
     }
 
+    /// Form emitted by a registered verb's continuative stroke without a suffix.
+    pub const fn bare_continuative_stroke_form(self) -> usize {
+        match self.class {
+            VerbClass::GodanRHonorific => 10,
+            _ => 4,
+        }
+    }
+
     /// The overlay retains the existing stored stem spelling for Iku and Aru.
     pub(crate) fn registered_prefix(self, stem: &str) -> Option<&str> {
         let prefix = match self.class {

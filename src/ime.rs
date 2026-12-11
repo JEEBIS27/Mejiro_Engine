@@ -137,7 +137,9 @@ impl AdjectiveEnding {
 
     pub(crate) const fn context(self) -> Context {
         match self {
-            Self::Plain | Self::Past | Self::Negative | Self::NegativePast => Context::Nominalizable,
+            Self::Plain | Self::Past | Self::Negative | Self::NegativePast => {
+                Context::Nominalizable
+            }
             _ => Context::Incomplete,
         }
     }

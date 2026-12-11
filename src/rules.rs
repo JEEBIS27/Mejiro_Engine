@@ -1,5 +1,7 @@
 use super::*;
-use crate::conjugation::{Conjugation, Honorific, HonorificLookup, nominalizing_stroke, stroke_ending, voiced_suffix};
+use crate::conjugation::{
+    Conjugation, Honorific, HonorificLookup, nominalizing_stroke, stroke_ending, voiced_suffix,
+};
 use crate::ime::{self, SegmentKind as Kind, Trace, VerbClass as Class, VerbInfo};
 fn particle_index(p: &str) -> usize {
     PARTICLE_KEY_LIST.iter().position(|s| *s == p).unwrap()
@@ -239,7 +241,12 @@ fn general_abbreviation(
         output.push_text(stem)?;
         output.push_text(form.suffix())?;
         output.context = form.context();
-        ime::mark_fixed_ending(trace, output.text.as_str().len(), output.context, Some(form))?;
+        ime::mark_fixed_ending(
+            trace,
+            output.text.as_str().len(),
+            output.context,
+            Some(form),
+        )?;
         return Ok(Some(output));
     }
     let builtin = if direct.is_none() {
@@ -285,7 +292,9 @@ fn general_abbreviation(
         if left.is_none() && right.is_none() && !builtin_general_pair(lk.as_str(), rk.as_str()) {
             // Retire ST-STN* rather than reinterpret it as unregistered らする.
             let retired = lk.as_str() == "ST"
-                && !rules.find(RuleKind::Verb, key).is_some_and(|entry| !entry.hidden);
+                && !rules
+                    .find(RuleKind::Verb, key)
+                    .is_some_and(|entry| !entry.hidden);
             return Ok(retired.then(Output::new));
         }
         if let (Some(l), Some(r)) = (left_word, right_word) {
@@ -461,7 +470,13 @@ fn abbreviation_predicate(
             }),
         )?;
         let particle = if l.particle == "n" { "ん" } else { "の" };
-        push_predicate_segment(&mut output, trace, particle, Kind::Particle, Context::Incomplete)?;
+        push_predicate_segment(
+            &mut output,
+            trace,
+            particle,
+            Kind::Particle,
+            Context::Incomplete,
+        )?;
     } else if !s.star && matches!((cv, l.particle), ("", "n") | ("N", "n") | ("NA", "n")) {
         let (prefix, kind) = match cv {
             "" => ("ん", Kind::Particle),
@@ -627,8 +642,8 @@ fn observed_registered(
     let conjugation = Conjugation::from_row(row).ok_or(Error::InvalidStroke)?;
     // Keep the existing bare honorific stroke as the imperative. A
     // continuative with an attachment (e.g. ながら) still uses form 4.
-    let i = if conjugation.class() == Class::GodanRHonorific && i == 4 && suffix.is_empty() {
-        10
+    let i = if i == 4 && suffix.is_empty() {
+        conjugation.bare_continuative_stroke_form()
     } else {
         i
     };
@@ -659,7 +674,12 @@ fn observed_fixed_suru(
     suffix: &str,
     trace: &mut Option<&mut Trace>,
 ) -> Result<Text> {
-    let text = registered_verb(stem, Conjugation::from_row("sh").ok_or(Error::InvalidStroke)?, i, suffix)?;
+    let text = registered_verb(
+        stem,
+        Conjugation::from_row("sh").ok_or(Error::InvalidStroke)?,
+        i,
+        suffix,
+    )?;
     ime::mark(
         trace,
         0,
@@ -848,7 +868,12 @@ fn verb(
             return observed_fixed_suru(left, i, suffix, trace);
         }
         return observed_verb(
-            registered_verb(left, Conjugation::from_row("sh").ok_or(Error::InvalidStroke)?, i, suffix)?,
+            registered_verb(
+                left,
+                Conjugation::from_row("sh").ok_or(Error::InvalidStroke)?,
+                i,
+                suffix,
+            )?,
             Some(Class::Suru),
             Some(left.len()),
             i,
@@ -1225,7 +1250,12 @@ fn convert(
     };
     if let Some(honorific) = Honorific::for_stroke(s)
         && let Some(word) = honorific_verb(
-            honorific, s, key.as_str(), [lk.as_str(), left_syllable.as_str(), rk.as_str()], rules, trace,
+            honorific,
+            s,
+            key.as_str(),
+            [lk.as_str(), left_syllable.as_str(), rk.as_str()],
+            rules,
+            trace,
         )?
     {
         if !word.as_str().is_empty() {
@@ -1247,13 +1277,24 @@ fn convert(
         left_syllable.as_str(),
         rk.as_str(),
         rules,
-        if nominal { &mut ignored_trace } else { &mut *trace },
+        if nominal {
+            &mut ignored_trace
+        } else {
+            &mut *trace
+        },
     )?;
     if !word.as_str().is_empty() {
         output.text = word;
         if nominal {
             output.context = Context::Noun;
-            ime::mark(trace, 0, output.text.as_str().len(), Kind::GeneralAbbreviation, Context::Noun, None)?;
+            ime::mark(
+                trace,
+                0,
+                output.text.as_str().len(),
+                Kind::GeneralAbbreviation,
+                Context::Noun,
+                None,
+            )?;
         } else {
             output.context = verb_context(l.particle, r.particle, desu, s.hash);
         }
