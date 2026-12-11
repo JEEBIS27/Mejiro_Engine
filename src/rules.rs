@@ -1,5 +1,5 @@
 use super::*;
-use crate::conjugation::Conjugation;
+use crate::conjugation::{Conjugation, stroke_ending, voiced_suffix};
 use crate::ime::{self, SegmentKind as Kind, Trace, VerbClass as Class, VerbInfo};
 fn particle_index(p: &str) -> usize {
     PARTICLE_KEY_LIST.iter().position(|s| *s == p).unwrap()
@@ -189,6 +189,13 @@ pub(crate) fn fixed_ending(key: &str, s: &Stroke<'_>) -> Option<FixedEnding> {
     get(FIXED_ENDINGS, key).copied()
 }
 
+// The empty right-hand entry normally exposes the left abbreviation alone.
+// Left-hand ST remains available as a prefix in longer compounds, and STIU-STN*
+// belongs to the explicitly registered verb 類する.
+pub(crate) fn builtin_general_pair(left: &str, right: &str) -> bool {
+    right != "STN" || !matches!(left, "ST" | "STIU")
+}
+
 fn general_abbreviation(
     s: &Stroke<'_>,
     key: &str,
@@ -204,6 +211,27 @@ fn general_abbreviation(
     } else {
         None
     };
+    if let Some(ending) = ending
+        && let Some(base) = ending.adjective
+        && s.left.particle.is_empty()
+        && let Some(form) = ime::AdjectiveEnding::from_thumb(s.right.particle)
+    {
+        let stem = ending
+            .reading
+            .strip_suffix(base.suffix())
+            .ok_or(Error::InvalidStroke)?;
+        let mut output = Output::new();
+        output.push_text(stem)?;
+        output.push_text(form.suffix())?;
+        output.context = form.context();
+        ime::mark_fixed_ending(
+            trace,
+            output.text.as_str().len(),
+            output.context,
+            Some(form),
+        )?;
+        return Ok(Some(output));
+    }
     let builtin = if direct.is_none() {
         get(ABSTRACT_MAP, full.as_str()).copied().or_else(|| {
             if s.star {
@@ -244,9 +272,13 @@ fn general_abbreviation(
         } else {
             get(ABSTRACT_MAP_RIGHT, rk.as_str()).copied()
         };
-        // The built-in combination would hide the explicitly spelled 類する.
-        if left.is_none() && right.is_none() && lk.as_str() == "STIU" && rk.as_str() == "STN" {
-            return Ok(None);
+        if left.is_none() && right.is_none() && !builtin_general_pair(lk.as_str(), rk.as_str()) {
+            // Retire ST-STN* rather than reinterpret it as unregistered らする.
+            let retired = lk.as_str() == "ST"
+                && !rules
+                    .find(RuleKind::Verb, key)
+                    .is_some_and(|entry| !entry.hidden);
+            return Ok(retired.then(Output::new));
         }
         if let (Some(l), Some(r)) = (left_word, right_word) {
             let l = match (l, r) {
@@ -291,7 +323,7 @@ fn general_abbreviation(
                 Context::AttributiveNa
             } else if QUESTION_PARTICLES.contains(&head) {
                 Context::QuestionParticle
-            } else if head == "ただ" {
+            } else if matches!(head, "ただ" | "って" | "とか") {
                 Context::Incomplete
             } else {
                 Context::Noun
@@ -376,7 +408,7 @@ fn abbreviation_predicate(
     let (suffix, desu) = match r.consonant {
         "TN" => (value(DESU, r.particle), true),
         "SN" if !s.star => {
-            let Some(suffix) = get(JA_NAI, r.particle).copied() else {
+            let Some(suffix) = get(DA, r.particle).copied() else {
                 return Ok(None);
             };
             (suffix, false)
@@ -389,13 +421,46 @@ fn abbreviation_predicate(
     let mut output = Output::new();
     output.context = if desu {
         verb_context(l.particle, r.particle, true)
-    } else if matches!(r.particle, "" | "t") {
+    } else if matches!(r.particle, "" | "t" | "n" | "nt") {
         Context::Nominalizable
     } else {
         Context::Incomplete
     };
 
-    if !s.star && matches!((cv, l.particle), ("", "n") | ("N", "n") | ("NA", "n")) {
+    let explanatory_verb = match cv {
+        "K" => Some(("K-", KAHEN_LIST[5], Class::Kuru, None)),
+        "S" if r.particle.is_empty() => Some(("S-", SAHEN_LIST[5], Class::Suru, Some(0))),
+        _ => None,
+    };
+    if desu
+        && !s.hash
+        && !s.star
+        && matches!(l.particle, "" | "n")
+        && let Some((key, word, class, stem_bytes)) = explanatory_verb
+        && rules.find(RuleKind::General, key).is_none()
+    {
+        output.push_text(word)?;
+        ime::mark(
+            trace,
+            0,
+            word.len(),
+            Kind::Verb,
+            Context::Unknown,
+            Some(VerbInfo {
+                class: Some(class),
+                stem_bytes,
+                form: 5,
+            }),
+        )?;
+        let particle = if l.particle == "n" { "ん" } else { "の" };
+        push_predicate_segment(
+            &mut output,
+            trace,
+            particle,
+            Kind::Particle,
+            Context::Incomplete,
+        )?;
+    } else if !s.star && matches!((cv, l.particle), ("", "n") | ("N", "n") | ("NA", "n")) {
         let (prefix, kind) = match cv {
             "" => ("ん", Kind::Particle),
             "N" => ("なん", Kind::Particle),
@@ -496,25 +561,32 @@ fn conjugate(
     suffix: &str,
     voiced: bool,
 ) -> Result<Text> {
-    let base = get(row, consonant).ok_or(Error::InvalidStroke)?[index];
-    let text = join(&[base, suffix])?;
-    if voiced && index == 6 {
-        let choices = if consonant == "g" {
-            [("いて", "いで"), ("いた", "いだ")]
-        } else if matches!(consonant, "n" | "b" | "m") {
-            [("んて", "んで"), ("んた", "んだ")]
-        } else {
-            [("", ""), ("", "")]
-        };
-        for (from, to) in choices {
-            if !from.is_empty()
-                && let Some(tail) = text.as_str().strip_prefix(from)
-            {
-                return join(&[to, tail]);
-            }
-        }
+    let forms = get(row, consonant).ok_or(Error::InvalidStroke)?;
+    let (index, suffix) = match (voiced, index, suffix) {
+        (false, 8, "ゃ") if forms.len() == 11 => (4, "りゃ"),
+        (_, 10, "よ") if forms.len() == 11 => (4, "よ"),
+        (_, 10, "よ") => (10, ""),
+        (true, 9, "られる") => (9, "る"),
+        (false, 9, "られる") if forms.len() == 11 => (4, "られる"),
+        (false, 9, "られる") => (9, "る"),
+        (false, 0, "される") if forms.len() == 11 => (2, "せられる"),
+        _ => (index, suffix),
+    };
+    let base = match index {
+        10 if forms.len() == 10 => forms.get(8),
+        8 if voiced && suffix == "ゃ" => forms.get(4),
+        _ => forms.get(index),
     }
-    Ok(text)
+    .copied()
+    .ok_or(Error::InvalidStroke)?;
+    if voiced
+        && index == 6
+        && matches!(consonant, "g" | "n" | "b" | "m")
+        && let Some((voiced, rest)) = voiced_suffix(suffix)
+    {
+        return join(&[base, voiced, rest]);
+    }
+    join(&[base, suffix])
 }
 fn registered_verb(stem: &str, conjugation: Conjugation, i: usize, suffix: &str) -> Result<Text> {
     let prefix = conjugation
@@ -553,8 +625,8 @@ fn observed_registered(
     let conjugation = Conjugation::from_row(row).ok_or(Error::InvalidStroke)?;
     // Keep the existing bare honorific stroke as the imperative. A
     // continuative with an attachment (e.g. ながら) still uses form 4.
-    let i = if conjugation.class() == Class::GodanRHonorific && i == 4 && suffix.is_empty() {
-        10
+    let i = if i == 4 && suffix.is_empty() {
+        conjugation.bare_continuative_stroke_form()
     } else {
         i
     };
@@ -585,7 +657,12 @@ fn observed_fixed_suru(
     suffix: &str,
     trace: &mut Option<&mut Trace>,
 ) -> Result<Text> {
-    let text = join(&[stem, SAHEN_LIST[i], suffix])?;
+    let text = registered_verb(
+        stem,
+        Conjugation::from_row("sh").ok_or(Error::InvalidStroke)?,
+        i,
+        suffix,
+    )?;
     ime::mark(
         trace,
         0,
@@ -611,7 +688,7 @@ fn verb(
 ) -> Result<Text> {
     let l = s.left.particle;
     let r = s.right.particle;
-    let (i, suffix) = AUXILIARIES[particle_index(l) * 8 + particle_index(r)];
+    let (i, suffix) = stroke_ending(s, InputMode::Both).ok_or(Error::InvalidStroke)?;
     let rc = value(CONSONANTS, s.right.consonant);
     let rc = if rc.is_empty() { "w" } else { rc };
     if s.star
@@ -701,7 +778,12 @@ fn verb(
             return observed_fixed_suru(left, i, suffix, trace);
         }
         return observed_verb(
-            join(&[left, SAHEN_LIST[i], suffix])?,
+            registered_verb(
+                left,
+                Conjugation::from_row("sh").ok_or(Error::InvalidStroke)?,
+                i,
+                suffix,
+            )?,
             Some(Class::Suru),
             Some(left.len()),
             i,

@@ -261,13 +261,20 @@ fn abbreviation_predicates_keep_lexical_and_grammar_spans_separate() {
         ("Nn-TN", &[("なん", Particle), ("です", Copula)]),
         ("NAn-TN", &[("なん", Sound), ("です", Copula)]),
         ("n-TN", &[("ん", Particle), ("です", Copula)]),
-        ("-SN", &[("じゃない", Copula)]),
+        ("-SN", &[("だ", Copula)]),
+        ("-SNt", &[("だった", Copula)]),
+        ("-SNk", &[("だろう", Copula)]),
+        ("-SNtk", &[("だっけ？", Copula)]),
+        ("-SNn", &[("じゃない", Copula)]),
+        ("-SNnt", &[("じゃなかった", Copula)]),
+        ("-SNnk", &[("じゃなく", Copula)]),
+        ("-SNntk", &[("じゃね？", Copula)]),
         (
-            "SK-SNt",
+            "SK-SNnt",
             &[("わけ", GeneralAbbreviation), ("じゃなかった", Copula)],
         ),
         (
-            "SK-SNk",
+            "SK-SNnk",
             &[("わけ", GeneralAbbreviation), ("じゃなく", Copula)],
         ),
         (
@@ -280,12 +287,12 @@ fn abbreviation_predicates_keep_lexical_and_grammar_spans_separate() {
             ],
         ),
         (
-            "SKnk-SNtk",
+            "SKnk-SNntk",
             &[
                 ("いう", Particle),
                 ("わけ", GeneralAbbreviation),
                 ("なん", Particle),
-                ("じゃない？", Copula),
+                ("じゃね？", Copula),
             ],
         ),
     ] {
@@ -394,20 +401,15 @@ fn fixed_endings_take_particles_and_nominalized_copulas() {
         ("k-SY", &[("しい", FixedKana), ("の", Particle)]),
         ("k-SKIUt", &[("い", FixedKana), ("のは", Particle)]),
         ("k-SKIUk", &[("い", FixedKana), ("のが", Particle)]),
-        ("-SYt", &[("しい", FixedKana), ("は", Particle)]),
         ("k-SYnt", &[("しい", FixedKana), ("のは、", Particle)]),
         ("-NIAUnt", &[("ね", FixedKana), ("。", Particle)]),
-        ("-SIUk", &[("しく", FixedKana), ("が", Particle)]),
-        ("-SItk", &[("しく", FixedKana), ("も", Particle)]),
-        ("-SIUtk", &[("しく", FixedKana), ("も", Particle)]),
+        ("k-SIUk", &[("しく", FixedKana), ("な", Particle)]),
+        ("k-SItk", &[("しく", FixedKana), ("のも", Particle)]),
+        ("k-SIUtk", &[("しく", FixedKana), ("のも", Particle)]),
         ("-STIUt", &[("り", FixedKana), ("は", Particle)]),
         (
             "n-SY",
             &[("しい", FixedKana), ("の", Particle), ("だ", Copula)],
-        ),
-        (
-            "-SYn",
-            &[("しい", FixedKana), ("の", Particle), ("である", Copula)],
         ),
         (
             "n-SYn",
@@ -447,13 +449,15 @@ fn reverse_finds_new_abbreviations_predicates_and_fixed_endings() {
     let rules = RuleStore::default();
     for (reading, raw) in [
         ("けれど", "ST-TNAU"),
-        ("わけじゃない", "SK-SN"),
+        ("わけじゃない", "SK-SNn"),
         ("ね", "-NIAU"),
         ("ね。", "-NIAUnt"),
         ("しいの", "k-SY"),
         ("しいのは", "k-SYt"),
         ("しいのだ", "n-SY"),
         ("い", "-SKIU"),
+        ("くなく", "-SKIUnk"),
+        ("しかった", "-SYt"),
         ("しく", "-SI"),
         ("なら", "N-ST"),
         ("たとえば", "T-TKN"),
@@ -478,15 +482,41 @@ fn reverse_finds_new_abbreviations_predicates_and_fixed_endings() {
 
 #[test]
 fn adjective_endings_preserve_their_form_and_provenance() {
-    use mejiro_engine::ime::AdjectiveEnding::{Continuative, Plain};
+    use mejiro_engine::ime::AdjectiveEnding::*;
 
     let rules = RuleStore::default();
+    for (key, stem) in [("-SY", "し"), ("-SKIU", ""), ("-SI", "し"), ("-SIU", "し")] {
+        for (thumb, form, ending) in [
+            ("t", Past, "かった"),
+            ("n", Negative, "くない"),
+            ("nt", NegativePast, "くなかった"),
+            ("nk", NegativeContinuative, "くなく"),
+            ("ntk", Te, "くて"),
+            ("k", Conditional, "ければ"),
+            ("tk", Tara, "かったら"),
+        ] {
+            let stroke = format!("{key}{thumb}");
+            let analysis = analyze(&stroke, State::default(), true, &rules).unwrap();
+            assert_eq!(
+                analysis.canonical_text.as_str(),
+                format!("{stem}{ending}"),
+                "{stroke}"
+            );
+            assert_eq!(analysis.adjective_ending(0), Some(form), "{stroke}");
+            assert_eq!(analysis.segments().len(), 1, "{stroke}");
+            assert_eq!(
+                analysis.segments()[0].kind,
+                SegmentKind::FixedKana,
+                "{stroke}"
+            );
+        }
+    }
     for (stroke, expected) in [
         ("-SY", Some(Plain)),
         ("-SKIU", Some(Plain)),
         ("-SI", Some(Continuative)),
-        ("-SIUtk", Some(Continuative)),
-        ("-SYt", Some(Plain)),
+        ("-SIU", Some(Continuative)),
+        ("k-SYt", Some(Plain)),
         ("-STIU", None),
         ("-SKI", None),
         ("SYt-", None),
@@ -495,5 +525,41 @@ fn adjective_endings_preserve_their_form_and_provenance() {
         assert_eq!(analysis.adjective_ending(0), expected, "{stroke}");
         assert_eq!(analysis.adjective_ending(1), None, "{stroke}");
         assert_eq!(analysis.adjective_ending(usize::MAX), None);
+    }
+}
+
+#[test]
+fn release_keeps_the_verb_grid_and_adds_the_separate_input_changes() {
+    let rules = RuleStore::default();
+    for (raw, expected) in [
+        ("-SN", "だ"),
+        ("-SNn", "じゃない"),
+        ("-SNnk", "じゃなく"),
+        ("-SYt", "しかった"),
+        ("-SKIUntk", "くて"),
+        ("K-TN", "くるのです"),
+        ("Kn-TN", "くるんです"),
+        ("S-TN", "するのです"),
+        ("Sn-TN", "するんです"),
+        ("ST-STN*", ""),
+        ("T-T", "って"),
+        ("T-TU", "つつ"),
+        ("T-TIA", "ついて"),
+        ("T-AU", "とおり"),
+        ("TN-AU", "どおり"),
+        ("TN-STAU", "だろう"),
+        ("SKN-U", "もう"),
+        ("K-TU", "かつ"),
+        ("TN-TNAU", "だけど"),
+        ("T-KA", "とか"),
+        ("TK-S", "はなし"),
+        ("KYI-KAU*", "このようなこと"),
+        ("KYIA-KAU*", "こういったこと"),
+        ("TIA-SYAk*", "てらっしゃいます"),
+        ("KAt-Kk", "かかせます"),
+        ("#KA-Kk", "かきます"),
+    ] {
+        let analysis = analyze(raw, State::default(), true, &rules).unwrap();
+        assert_eq!(analysis.canonical_text.as_str(), expected, "{raw}");
     }
 }

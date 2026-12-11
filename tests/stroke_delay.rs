@@ -17,12 +17,12 @@ fn sends_only_oldest_then_flushes_all_without_return() {
             .iter()
             .map(|stroke| {
                 let event = session.process(stroke).unwrap();
-                if let Some(ticket) = event.ticket {
-                    if !event.output.is_empty() {
-                        session
-                            .acknowledge(ticket, event.output.text.as_str().chars().count() as u32)
-                            .unwrap();
-                    }
+                if let Some(ticket) = event.ticket
+                    && !event.output.is_empty()
+                {
+                    session
+                        .acknowledge(ticket, event.output.text.as_str().chars().count() as u32)
+                        .unwrap();
                 }
                 (
                     event.kind,

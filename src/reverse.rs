@@ -1,7 +1,7 @@
 //! Desktop reverse lookup. Firmware builds do not enable the `reverse` feature.
 //! Candidate strokes are always checked with the forward translator, including
 //! runtime dictionary overlays and state carried across strokes.
-use crate::rules::fixed_ending;
+use crate::rules::{builtin_general_pair, fixed_ending};
 use crate::tables::{
     ABSTRACT_MAP, ABSTRACT_MAP_LEFT, ABSTRACT_MAP_RIGHT, CONSONANTS, DEMONSTRATIVES,
     EXCEPTION_KANA, FIXED_ENDINGS, MINOR_DIPHTHONGS, PARTICLE_KEY_LIST, VERB_MAP,
@@ -251,6 +251,10 @@ fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
             raw.insert(std::format!("{left}-SN{thumb}"));
         }
     }
+    for thumb in PARTICLE_KEY_LIST {
+        raw.insert(std::format!("K-TN{thumb}"));
+        raw.insert(std::format!("Kn-TN{thumb}"));
+    }
     let demonstrative_left_keys: Vec<_> = DEMONSTRATIVES
         .iter()
         .flat_map(|(root, family)| {
@@ -381,18 +385,19 @@ fn classify(raw: &str, rules: &RuleStore) -> Kind {
                 || !s.star && demonstrative_direct(l.consonant, l.vowel, &rk).is_some()
         });
     let lk = std::format!("{}{}", l.consonant, l.vowel);
-    let left_general = rules
-        .find(RuleKind::GeneralLeft, &lk)
-        .map(|e| !e.hidden)
-        .unwrap_or_else(|| {
-            ABSTRACT_MAP_LEFT.iter().any(|(k, _)| *k == lk)
-                || demonstrative_left(l.consonant, l.vowel).is_some()
-        });
-    let right_general = rules
-        .find(RuleKind::GeneralRight, &rk)
+    let left_rule = rules.find(RuleKind::GeneralLeft, &lk);
+    let right_rule = rules.find(RuleKind::GeneralRight, &rk);
+    let left_general = left_rule.map(|e| !e.hidden).unwrap_or_else(|| {
+        ABSTRACT_MAP_LEFT.iter().any(|(k, _)| *k == lk)
+            || demonstrative_left(l.consonant, l.vowel).is_some()
+    });
+    let right_general = right_rule
         .map(|e| !e.hidden)
         .unwrap_or_else(|| ABSTRACT_MAP_RIGHT.iter().any(|(k, _)| *k == rk));
-    if direct || s.star && left_general && right_general {
+    let pair = left_general
+        && right_general
+        && (left_rule.is_some() || right_rule.is_some() || builtin_general_pair(&lk, &rk));
+    if direct || s.star && pair {
         return Kind::General;
     }
     if r.consonant == "TN" && r.vowel.is_empty()
