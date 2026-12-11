@@ -151,6 +151,8 @@ macro_rules! demonstrative {
                     ("IAU", concat!($adverb, "した")),
                     ("IU", IU),
                     ("Y", NA),
+                    ("YI", concat!($stem, "のような")),
+                    ("YIA", concat!($adverb, "いった")),
                     ("YIAU", concat!($adverb, "いうふうな")),
                     ("YIU", concat!($adverb, "いうような")),
                 ],
@@ -204,6 +206,7 @@ pub const ABSTRACT_MAP: &[(&str, &str)] = &[
     ("K-TA", "かた"),
     ("K-TKN", "ことば"),
     ("K-TNAU", "けど"),
+    ("K-TU", "かつ"),
     ("KA-N", "かな"),
     ("KN-", "かんがえ"),
     ("KN-SK", "がわ"),
@@ -255,6 +258,7 @@ pub const ABSTRACT_MAP: &[(&str, &str)] = &[
     ("SKN-T", "また"),
     ("SKN-TAU", "もと"),
     ("SKN-TY", "みたい"),
+    ("SKN-U", "もう"),
     ("SKNAU-N", "もん"),
     ("SN-", "かんじ"),
     ("SN-N", "じゃん"),
@@ -269,8 +273,10 @@ pub const ABSTRACT_MAP: &[(&str, &str)] = &[
     ("STKN-", "すべて"),
     ("SU-T", "すなわち"),
     ("T-", "ため"),
+    ("T-AU", "とおり"),
     ("T-IU", "という"),
     ("T-K", "とき"),
+    ("T-KA", "とか"),
     ("T-KAU", "とこ"),
     ("T-KI", "てき"),
     ("T-NAU", "との"),
@@ -279,18 +285,19 @@ pub const ABSTRACT_MAP: &[(&str, &str)] = &[
     ("T-SKNA", "つまり"),
     ("T-SKNAU", "つもり"),
     ("T-ST", "ところ"),
-    ("T-STAU", "とおり"),
     ("T-STI", "たり"),
-    ("T-T", "つつ"),
-    ("T-TIA", "たって"),
+    ("T-T", "って"),
+    ("T-TIA", "ついて"),
     ("T-TKN", "たとえば"),
     ("T-TKNI", "たび"),
     ("T-TNA", "ただ"),
     ("T-TNIA", "ついで"),
+    ("T-TU", "つつ"),
     ("TK-", "ほう"),
     ("TK-K", "ほか"),
     ("TK-N", "へん"),
     ("TK-NA", "ふうな"),
+    ("TK-S", "はなし"),
     ("TK-SNU", "はず"),
     ("TK-T", "ひと"),
     ("TK-TNAU", "ほど"),
@@ -301,12 +308,14 @@ pub const ABSTRACT_MAP: &[(&str, &str)] = &[
     ("TKN-ST", "ばかり"),
     ("TKN-T", "べつ"),
     ("TN-", "だから"),
+    ("TN-AU", "どおり"),
     ("TN-K", "どき"),
     ("TN-KIA", "だけ"),
     ("TN-N", "だの"),
     ("TN-ST", "どころ"),
-    ("TN-STAU", "どおり"),
+    ("TN-STAU", "だろう"),
     ("TN-T", "だって"),
+    ("TN-TNAU", "だけど"),
     ("Y-ST", "より"),
     ("YAU-N", "よね"),
 ];
@@ -1593,7 +1602,7 @@ pub const VERB_MAP: &[(&str, &[&str])] = &[
     ("TIA-KNIA", &["そだてあ", "ge"]),
     ("TIA-KAU", &["たてこも", "r"]),
     ("TIA-SA", &["すてさ", "r"]),
-    ("TIA-SYA", &["てらっしゃ", "r"]),
+    ("TIA-SYA", &["てらっしゃ", "r-hon"]),
     ("TIA-SNI", &["てん", "zi"]),
     ("TIA-SU", &["てっ", "sh"]),
     ("TIA-SNU", &["てなず", "ke"]),
@@ -3512,11 +3521,15 @@ pub const DESU: &[(&str, &str)] = &[
     ("t", "でした"),
     ("tk", "ですか?"),
 ];
-pub(crate) const JA_NAI: &[(&str, &str)] = &[
-    ("", "じゃない"),
-    ("k", "じゃなく"),
-    ("t", "じゃなかった"),
-    ("tk", "じゃない？"),
+pub(crate) const DA: &[(&str, &str)] = &[
+    ("", "だ"),
+    ("k", "だろう"),
+    ("n", "じゃない"),
+    ("nk", "じゃなく"),
+    ("nt", "じゃなかった"),
+    ("ntk", "じゃね？"),
+    ("t", "だった"),
+    ("tk", "だっけ？"),
 ];
 // Two-hand general abbreviations that keep their reading as kana in the IME.
 #[derive(Clone, Copy)]
@@ -3535,13 +3548,9 @@ impl FixedEnding {
     }
 
     const fn adjective(reading: &'static str, form: crate::ime::AdjectiveEnding) -> Self {
-        let context = match form {
-            crate::ime::AdjectiveEnding::Plain => crate::Context::Nominalizable,
-            crate::ime::AdjectiveEnding::Continuative => crate::Context::Incomplete,
-        };
         Self {
             reading,
-            context,
+            context: form.context(),
             adjective: Some(form),
         }
     }
@@ -3882,7 +3891,7 @@ mod invariants {
             CONJUGATE_KAMI_MAP,
             CONJUGATE_SIMO_MAP,
             DESU,
-            JA_NAI,
+            DA,
             FIXED_ENDINGS,
             ROMAJI,
             JIS

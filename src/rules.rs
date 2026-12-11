@@ -189,6 +189,13 @@ pub(crate) fn fixed_ending(key: &str, s: &Stroke<'_>) -> Option<FixedEnding> {
     get(FIXED_ENDINGS, key).copied()
 }
 
+// The empty right-hand entry normally exposes the left abbreviation alone.
+// Left-hand ST remains available as a prefix in longer compounds, and STIU-STN*
+// belongs to the explicitly registered verb 類する.
+pub(crate) fn builtin_general_pair(left: &str, right: &str) -> bool {
+    right != "STN" || !matches!(left, "ST" | "STIU")
+}
+
 fn general_abbreviation(
     s: &Stroke<'_>,
     key: &str,
@@ -204,6 +211,22 @@ fn general_abbreviation(
     } else {
         None
     };
+    if let Some(ending) = ending
+        && let Some(base) = ending.adjective
+        && s.left.particle.is_empty()
+        && let Some(form) = ime::AdjectiveEnding::from_thumb(s.right.particle)
+    {
+        let stem = ending
+            .reading
+            .strip_suffix(base.suffix())
+            .ok_or(Error::InvalidStroke)?;
+        let mut output = Output::new();
+        output.push_text(stem)?;
+        output.push_text(form.suffix())?;
+        output.context = form.context();
+        ime::mark_fixed_ending(trace, output.text.as_str().len(), output.context, Some(form))?;
+        return Ok(Some(output));
+    }
     let builtin = if direct.is_none() {
         get(ABSTRACT_MAP, full.as_str()).copied().or_else(|| {
             if s.star {
@@ -244,9 +267,11 @@ fn general_abbreviation(
         } else {
             get(ABSTRACT_MAP_RIGHT, rk.as_str()).copied()
         };
-        // The built-in combination would hide the explicitly spelled 類する.
-        if left.is_none() && right.is_none() && lk.as_str() == "STIU" && rk.as_str() == "STN" {
-            return Ok(None);
+        if left.is_none() && right.is_none() && !builtin_general_pair(lk.as_str(), rk.as_str()) {
+            // Retire ST-STN* rather than reinterpret it as unregistered らする.
+            let retired = lk.as_str() == "ST"
+                && !rules.find(RuleKind::Verb, key).is_some_and(|entry| !entry.hidden);
+            return Ok(retired.then(Output::new));
         }
         if let (Some(l), Some(r)) = (left_word, right_word) {
             let l = match (l, r) {
@@ -291,7 +316,7 @@ fn general_abbreviation(
                 Context::AttributiveNa
             } else if QUESTION_PARTICLES.contains(&head) {
                 Context::QuestionParticle
-            } else if head == "ただ" {
+            } else if matches!(head, "ただ" | "って" | "とか") {
                 Context::Incomplete
             } else {
                 Context::Noun
@@ -376,7 +401,7 @@ fn abbreviation_predicate(
     let (suffix, desu) = match r.consonant {
         "TN" => (value(DESU, r.particle), true),
         "SN" if !s.star => {
-            let Some(suffix) = get(JA_NAI, r.particle).copied() else {
+            let Some(suffix) = get(DA, r.particle).copied() else {
                 return Ok(None);
             };
             (suffix, false)
@@ -389,13 +414,40 @@ fn abbreviation_predicate(
     let mut output = Output::new();
     output.context = if desu {
         verb_context(l.particle, r.particle, true)
-    } else if matches!(r.particle, "" | "t") {
+    } else if matches!(r.particle, "" | "t" | "n" | "nt") {
         Context::Nominalizable
     } else {
         Context::Incomplete
     };
 
-    if !s.star && matches!((cv, l.particle), ("", "n") | ("N", "n") | ("NA", "n")) {
+    let explanatory_verb = match cv {
+        "K" => Some(("K-", KAHEN_LIST[5], Class::Kuru, None)),
+        "S" if r.particle.is_empty() => Some(("S-", SAHEN_LIST[5], Class::Suru, Some(0))),
+        _ => None,
+    };
+    if desu
+        && !s.hash
+        && !s.star
+        && matches!(l.particle, "" | "n")
+        && let Some((key, word, class, stem_bytes)) = explanatory_verb
+        && rules.find(RuleKind::General, key).is_none()
+    {
+        output.push_text(word)?;
+        ime::mark(
+            trace,
+            0,
+            word.len(),
+            Kind::Verb,
+            Context::Unknown,
+            Some(VerbInfo {
+                class: Some(class),
+                stem_bytes,
+                form: 5,
+            }),
+        )?;
+        let particle = if l.particle == "n" { "ん" } else { "の" };
+        push_predicate_segment(&mut output, trace, particle, Kind::Particle, Context::Incomplete)?;
+    } else if !s.star && matches!((cv, l.particle), ("", "n") | ("N", "n") | ("NA", "n")) {
         let (prefix, kind) = match cv {
             "" => ("ん", Kind::Particle),
             "N" => ("なん", Kind::Particle),
