@@ -76,12 +76,12 @@ pub fn stroke_ending(stroke: &Stroke<'_>, mode: InputMode) -> Option<(usize, &'s
         hand.consonant.is_empty() && hand.vowel.is_empty() && hand.particle.is_empty()
     };
     match mode {
-        InputMode::Left if empty(stroke.right) && !stroke.star => AUXILIARIES
-            .get(index(stroke.left.particle)?)
-            .copied(),
-        InputMode::Right if empty(stroke.left) && !stroke.hash => AUXILIARIES
-            .get(index(stroke.right.particle)?)
-            .copied(),
+        InputMode::Left if empty(stroke.right) && !stroke.star => {
+            AUXILIARIES.get(index(stroke.left.particle)?).copied()
+        }
+        InputMode::Right if empty(stroke.left) && !stroke.hash => {
+            AUXILIARIES.get(index(stroke.right.particle)?).copied()
+        }
         _ => AUXILIARIES
             .get(index(stroke.left.particle)? * 8 + index(stroke.right.particle)?)
             .copied(),
@@ -280,6 +280,14 @@ impl Conjugation {
 
     pub fn dictionary_tail(self) -> &'static str {
         self.forms[5]
+    }
+
+    /// Form emitted by a registered verb's continuative stroke without a suffix.
+    pub const fn bare_continuative_stroke_form(self) -> usize {
+        match self.class {
+            VerbClass::GodanRHonorific => 10,
+            _ => 4,
+        }
     }
 
     /// The overlay retains the existing stored stem spelling for Iku and Aru.

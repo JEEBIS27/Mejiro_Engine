@@ -387,16 +387,15 @@ fn classify(raw: &str, rules: &RuleStore) -> Kind {
     let lk = std::format!("{}{}", l.consonant, l.vowel);
     let left_rule = rules.find(RuleKind::GeneralLeft, &lk);
     let right_rule = rules.find(RuleKind::GeneralRight, &rk);
-    let left_general = left_rule
-        .map(|e| !e.hidden)
-        .unwrap_or_else(|| {
-            ABSTRACT_MAP_LEFT.iter().any(|(k, _)| *k == lk)
-                || demonstrative_left(l.consonant, l.vowel).is_some()
-        });
+    let left_general = left_rule.map(|e| !e.hidden).unwrap_or_else(|| {
+        ABSTRACT_MAP_LEFT.iter().any(|(k, _)| *k == lk)
+            || demonstrative_left(l.consonant, l.vowel).is_some()
+    });
     let right_general = right_rule
         .map(|e| !e.hidden)
         .unwrap_or_else(|| ABSTRACT_MAP_RIGHT.iter().any(|(k, _)| *k == rk));
-    let pair = left_general && right_general
+    let pair = left_general
+        && right_general
         && (left_rule.is_some() || right_rule.is_some() || builtin_general_pair(&lk, &rk));
     if direct || s.star && pair {
         return Kind::General;

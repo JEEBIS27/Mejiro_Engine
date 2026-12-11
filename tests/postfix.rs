@@ -525,7 +525,6 @@ fn literal_enter_and_an_explicit_boundary_interrupt_the_rewrite() {
     }
 }
 
-
 #[test]
 fn automatic_verb_connections_choose_one_continuative_or_te_form() {
     for (strokes, expected) in [
@@ -555,11 +554,16 @@ fn automatic_verb_connections_choose_one_continuative_or_te_form() {
 #[test]
 fn lexical_endings_with_restricted_predecessors_do_not_join_indiscriminately() {
     use mejiro_engine::{Context, RuleKind};
-    for (first, row, expected) in [("ま", "t", "まちわびる"), ("た", "be", "たべてわびる")] {
+    for (first, row, expected) in [("ま", "t", "まちわびる"), ("た", "be", "たべてわびる")]
+    {
         let mut session = Session::new();
         session.set_postfix(true);
-        session.set_rule(RuleKind::Verb, "KA-KNA", first, row, Context::Unknown).unwrap();
-        session.set_rule(RuleKind::Verb, "KI-KNA", "わ", "bi", Context::Unknown).unwrap();
+        session
+            .set_rule(RuleKind::Verb, "KA-KNA", first, row, Context::Unknown)
+            .unwrap();
+        session
+            .set_rule(RuleKind::Verb, "KI-KNA", "わ", "bi", Context::Unknown)
+            .unwrap();
         let mut text = String::new();
         for stroke in ["KA-KNA*", "KI-KNA*"] {
             apply(&mut text, input(&mut session, stroke));

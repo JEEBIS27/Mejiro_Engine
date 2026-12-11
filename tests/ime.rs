@@ -497,10 +497,18 @@ fn adjective_endings_preserve_their_form_and_provenance() {
         ] {
             let stroke = format!("{key}{thumb}");
             let analysis = analyze(&stroke, State::default(), true, &rules).unwrap();
-            assert_eq!(analysis.canonical_text.as_str(), format!("{stem}{ending}"), "{stroke}");
+            assert_eq!(
+                analysis.canonical_text.as_str(),
+                format!("{stem}{ending}"),
+                "{stroke}"
+            );
             assert_eq!(analysis.adjective_ending(0), Some(form), "{stroke}");
             assert_eq!(analysis.segments().len(), 1, "{stroke}");
-            assert_eq!(analysis.segments()[0].kind, SegmentKind::FixedKana, "{stroke}");
+            assert_eq!(
+                analysis.segments()[0].kind,
+                SegmentKind::FixedKana,
+                "{stroke}"
+            );
         }
     }
     for (stroke, expected) in [

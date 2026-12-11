@@ -68,9 +68,8 @@ pub fn derived_verb_class(suffix: &str) -> Option<VerbClass> {
     match suffix {
         "てくる" => Some(Kuru),
         "ていく" => Some(Iku),
-        "てあげる" | "てくれる" | "かねる" | "たげる" | "せられる" | "される" | "える" | "うる" | "てる" => {
-            Some(IchidanLower)
-        }
+        "てあげる" | "てくれる" | "かねる" | "たげる" | "せられる" | "される" | "える" | "うる"
+        | "てる" => Some(IchidanLower),
         "すぎる" | "ている" => Some(IchidanUpper),
         "ていただく" | "ておく" | "とく" => Some(GodanK),
         "てく" => Some(GodanKSokuon),
@@ -85,7 +84,11 @@ pub fn derived_verb_class(suffix: &str) -> Option<VerbClass> {
 }
 
 /// The inflection class and dictionary form of the new predicate.
-pub fn derived_verb<'a>(form: usize, suffix: &str, reading: &'a str) -> Option<(VerbClass, [&'a str; 2])> {
+pub fn derived_verb<'a>(
+    form: usize,
+    suffix: &str,
+    reading: &'a str,
+) -> Option<(VerbClass, [&'a str; 2])> {
     use VerbClass::{IchidanLower, IchidanUpper};
     let class = match (form, suffix) {
         (2, "せる") => IchidanLower,
@@ -107,7 +110,18 @@ pub(crate) fn adjectival_ending(suffix: &str) -> bool {
     suffix.ends_with("ない")
         || matches!(
             suffix,
-            "たい" | "たく" | "やすい" | "やすく" | "にくい" | "にくく" | "づらい" | "がたい" | "てほしい" | "てよい" | "ていい" | "なく"
+            "たい"
+                | "たく"
+                | "やすい"
+                | "やすく"
+                | "にくい"
+                | "にくく"
+                | "づらい"
+                | "がたい"
+                | "てほしい"
+                | "てよい"
+                | "ていい"
+                | "なく"
         )
 }
 
@@ -129,7 +143,10 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
         return Some(Head::Past);
     }
     if let Some((class, lemma)) = derived_verb(form, suffix, text.as_str()) {
-        return Some(Head::Verb(Verb { class, lemma: word(&lemma)? }));
+        return Some(Head::Verb(Verb {
+            class,
+            lemma: word(&lemma)?,
+        }));
     }
     if suffix.ends_with('て') {
         return Some(Head::Te);
@@ -399,7 +416,11 @@ pub fn past_inside_condition<const N: usize>(
 }
 
 /// Attach a conjugational ending to an identified i-adjective tail.
-pub fn adjective_tail<const N: usize>(previous: &str, form: usize, suffix: &str) -> Option<Text<N>> {
+pub fn adjective_tail<const N: usize>(
+    previous: &str,
+    form: usize,
+    suffix: &str,
+) -> Option<Text<N>> {
     let regular_stem = previous
         .strip_suffix('い')
         .or_else(|| previous.strip_suffix('く'))?;
@@ -413,7 +434,9 @@ pub fn adjective_tail<const N: usize>(previous: &str, form: usize, suffix: &str)
     }
     let ending = match (form, suffix) {
         (4, "") => "く",
-        (4, "そう") if ii || previous.ends_with("ない") || previous.ends_with("なく") => "さそう",
+        (4, "そう") if ii || previous.ends_with("ない") || previous.ends_with("なく") => {
+            "さそう"
+        }
         (4, "そう") => "そう",
         (4, "げ") => "げ",
         (4, "さ" | "たさ") => "さ",
@@ -474,22 +497,42 @@ impl Connection {
             _ => Self::Te,
         };
         if explicit_te {
-            return if ordinary == Self::Honorific { Self::Te } else { ordinary };
+            return if ordinary == Self::Honorific {
+                Self::Te
+            } else {
+                ordinary
+            };
         }
         let productive = matches!(
             (class, lemma),
-            (GodanS, "だす" | "なおす" | "とおす" | "こなす" | "つくす" | "のこす")
-                | (GodanK, "ぬく")
+            (
+                GodanS,
+                "だす" | "なおす" | "とおす" | "こなす" | "つくす" | "のこす"
+            ) | (GodanK, "ぬく")
                 | (GodanM, "こむ")
                 | (GodanR, "おわる" | "きる" | "かかる" | "まくる" | "あやまる")
                 | (GodanW, "あう" | "そこなう")
                 | (IchidanUpper, "すぎる" | "あきる" | "そんじる")
-                | (IchidanLower,
-                    "つづける" | "はじめる" | "おえる" | "かける" | "そびれる"
-                    | "そこねる" | "かねる" | "おくれる" | "わすれる" | "あぐねる"
-                    | "つける" | "なれる" | "える")
+                | (
+                    IchidanLower,
+                    "つづける"
+                        | "はじめる"
+                        | "おえる"
+                        | "かける"
+                        | "そびれる"
+                        | "そこねる"
+                        | "かねる"
+                        | "おくれる"
+                        | "わすれる"
+                        | "あぐねる"
+                        | "つける"
+                        | "なれる"
+                        | "える"
+                )
         );
-        if productive || preceding_renyou.is_some_and(|first| registered_compound(first, class, lemma)) {
+        if productive
+            || preceding_renyou.is_some_and(|first| registered_compound(first, class, lemma))
+        {
             Self::Renyou
         } else {
             ordinary
@@ -507,10 +550,17 @@ fn listed_compound(first: &str, second: &str) -> bool {
     while !rows.is_empty() {
         let middle = rows.len() / 2;
         let bytes = rows.as_bytes();
-        let start = bytes[..middle].iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
-        let end = bytes[middle..].iter().position(|&b| b == b'\n')
+        let start = bytes[..middle]
+            .iter()
+            .rposition(|&b| b == b'\n')
+            .map_or(0, |i| i + 1);
+        let end = bytes[middle..]
+            .iter()
+            .position(|&b| b == b'\n')
             .map_or(rows.len(), |i| middle + i);
-        let row = rows[start..end].split_once('\t').expect("generated compound pair");
+        let row = rows[start..end]
+            .split_once('\t')
+            .expect("generated compound pair");
         match (first, second).cmp(&row) {
             Ordering::Equal => return true,
             Ordering::Less => rows = &rows[..start],
@@ -533,12 +583,16 @@ fn registered_compound(first: &str, class: VerbClass, lemma: &str) -> bool {
     // The spelling of a registered compound is the first verb's continuative
     // followed by the second verb's stem, with the latter's inflection class.
     crate::tables::VERB_MAP.iter().any(|&(_, entry)| {
-        let [registered, row] = entry else { return false };
+        let [registered, row] = entry else {
+            return false;
+        };
         registered.starts_with(first)
             && Conjugation::from_row(row).is_some_and(|compound| {
                 compound == conjugation
-                    && compound.registered_prefix(registered)
-                        .and_then(|prefix| prefix.strip_prefix(first)) == Some(stem)
+                    && compound
+                        .registered_prefix(registered)
+                        .and_then(|prefix| prefix.strip_prefix(first))
+                        == Some(stem)
             })
     })
 }
@@ -547,7 +601,9 @@ fn registered_compound(first: &str, class: VerbClass, lemma: &str) -> bool {
 /// compound. Its ordinary analysis remains phonetic outside that context.
 pub fn phonetic_compound_verb(raw: &str, reading: &str) -> Option<VerbClass> {
     let stroke = Stroke::parse(raw).ok()?;
-    if stroke.star || stroke.hash || !stroke.hyphen
+    if stroke.star
+        || stroke.hash
+        || !stroke.hyphen
         || !stroke.left.particle.is_empty()
         || !stroke.right.particle.is_empty()
         || !stroke.right.consonant.is_empty()
@@ -557,8 +613,8 @@ pub fn phonetic_compound_verb(raw: &str, reading: &str) -> Option<VerbClass> {
     }
     Some(match reading {
         "とう" | "こう" => VerbClass::GodanWUonbin,
-        "あう" | "いう" | "おう" | "かう" | "くう" | "すう" | "そう"
-        | "ぬう" | "はう" | "まう" | "ゆう" | "よう" => VerbClass::GodanW,
+        "あう" | "いう" | "おう" | "かう" | "くう" | "すう" | "そう" | "ぬう" | "はう" | "まう"
+        | "ゆう" | "よう" => VerbClass::GodanW,
         _ => return None,
     })
 }
@@ -642,12 +698,14 @@ impl Pending {
             }
             _ => active?.inflect(form, suffix)?,
         };
-        let next = if matches!(self.head, Head::Adjective) && matches!((form, suffix), (4, "") | (0, "なく")) {
+        let next = if matches!(self.head, Head::Adjective)
+            && matches!((form, suffix), (4, "") | (0, "なく"))
+        {
             Some(Head::Adjective)
         } else {
             head(active, form, suffix, text)
         };
-        return Some((text, next, 0, self.root && form == 3));
+        Some((text, next, 0, self.root && form == 3))
     }
 
     fn attach(
@@ -655,15 +713,17 @@ impl Pending {
         raw: &str,
         verb: Verb,
         incoming: Word,
-        form: usize,
-        suffix: &str,
+        (form, suffix): (usize, &str),
         suffix_only: bool,
         phonetic: bool,
     ) -> Option<(Word, Option<Head>, usize, bool)> {
         use VerbClass::*;
         let before = &self.text()[self.active_start..];
         let active = match self.head {
-            Head::Verb(v) | Head::PhoneticVerb(v) | Head::Passive { derived: v, .. } | Head::Renyou(Some(v)) => Some(v),
+            Head::Verb(v)
+            | Head::PhoneticVerb(v)
+            | Head::Passive { derived: v, .. }
+            | Head::Renyou(Some(v)) => Some(v),
             _ => None,
         };
         if (verb.class, verb.lemma.as_str()) == (Suru, "する") {
@@ -671,8 +731,11 @@ impl Pending {
         }
         let first = active.and_then(|verb| verb.inflect(4, ""));
         let connection = Connection::for_verb(
-            raw, verb.class, verb.lemma.as_str(),
-            first.as_ref().map(Word::as_str), matches!(self.head, Head::Te),
+            raw,
+            verb.class,
+            verb.lemma.as_str(),
+            first.as_ref().map(Word::as_str),
+            matches!(self.head, Head::Te),
         );
         if (phonetic || matches!(self.head, Head::PhoneticVerb(_)))
             && connection != Connection::Renyou
@@ -791,14 +854,23 @@ pub fn advance(
     let phonetic = (segment.kind == SegmentKind::Sound && segments.len() == 1)
         .then(|| phonetic_compound_verb(raw, text))
         .flatten();
-    let verb = segment.verb.and_then(|info| Verb::from_stroke(text, info))
-        .or_else(|| Some(Verb { class: phonetic?, lemma: incoming }));
-    let verb_form = form.filter(|(form, _)| {
-        matches!(segment.kind, SegmentKind::Verb | SegmentKind::FixedKana)
-            && segment.verb.is_some_and(|info| {
-                info.class != Some(VerbClass::Desu) && usize::from(info.form) == *form
+    let verb = segment
+        .verb
+        .and_then(|info| Verb::from_stroke(text, info))
+        .or_else(|| {
+            Some(Verb {
+                class: phonetic?,
+                lemma: incoming,
             })
-    }).or_else(|| phonetic.map(|_| (5, "")));
+        });
+    let verb_form = form
+        .filter(|(form, _)| {
+            matches!(segment.kind, SegmentKind::Verb | SegmentKind::FixedKana)
+                && segment.verb.is_some_and(|info| {
+                    info.class != Some(VerbClass::Desu) && usize::from(info.form) == *form
+                })
+        })
+        .or_else(|| phonetic.map(|_| (5, "")));
     let fixed_form = (segment.kind == SegmentKind::FixedKana)
         .then(|| fixed_tail_form(raw, text))
         .flatten();
@@ -834,8 +906,8 @@ pub fn advance(
             previous.attach_form(form, suffix)
         } else {
             let suffix_only = segment.verb.is_some_and(|info| info.stem_bytes == Some(0));
-            verb_form.and_then(|(form, suffix)| {
-                previous.attach(raw, verb?, incoming, form, suffix, suffix_only, phonetic.is_some())
+            verb_form.and_then(|form| {
+                previous.attach(raw, verb?, incoming, form, suffix_only, phonetic.is_some())
             })
         }
         && let Some(text) = word(&[&previous.text()[..previous.active_start], modified.as_str()])
