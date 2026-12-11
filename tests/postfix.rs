@@ -79,7 +79,8 @@ fn copulas_and_explicit_adjective_endings_take_postfix_forms() {
         (&["-SN", "-t*"], "だった"),
         (&["-SN", "-n*"], "じゃない"),
         (&["n-SY", "tk-k"], "しいのなので"),
-        (&["-SN", "tk-"], "なんで"),
+        (&["-SN", "tk-"], "だで"),
+        (&["-SN", "-t"], "だは"),
         (&["-SN", "tk-k"], "なので"),
         (&["SK-TN", "-t*"], "わけでした"),
         (&["-TN", "-n*", "-t*"], "ではありませんでした"),
@@ -160,12 +161,12 @@ fn particles_and_nested_endings_preserve_the_existing_scope() {
         (&["-SY", "nt-k"], "しいのと"),
         (&["-SY", "ntk-k"], "しいのか"),
         (&["-SY", "k-", "-k"], "しいのが"),
-        (&["-SY", "-t"], "しいんは"),
+        (&["-SY", "-t"], "しいは"),
         (&["-SY", "k-", "tk-"], "しいので"),
         (&["-SI", "-t"], "しくは"),
-        (&["TKA-NAt*", "-t"], "はなしたんは"),
-        (&["TKA-NAn*", "tk-"], "はなさないんで"),
-        (&["YAU-KNUt*", "-t"], "およいだんは"),
+        (&["TKA-NAt*", "-t"], "はなしたは"),
+        (&["TKA-NAn*", "tk-"], "はなさないで"),
+        (&["YAU-KNUt*", "-t"], "およいだは"),
         (&["TKA-NAt*", "-n*"], "はなしたりはしない"),
         (&["TKA-NA*", "-n*", "-t*"], "はなさなかった"),
         (&["TKA-NAt*", "-t*"], "はなしたりした"),
@@ -253,16 +254,10 @@ fn particle_postfix_preserves_explicit_forms_across_the_particle_table() {
                     continue;
                 }
                 let ending = output.text.as_str();
-                let (particle, comma) = ending
-                    .strip_suffix('、')
-                    .map_or((ending, ""), |p| (p, "、"));
+                let particle = ending.strip_suffix('、').unwrap_or(ending);
                 for (base, copula) in [("たのしい", false), ("べんりだ", true)] {
                     let expected = match (copula, particle) {
-                        (false, "は") => format!("たのしいんは{comma}"),
-                        (false, "で") => format!("たのしいんで{comma}"),
                         (false, "を" | "をも") => format!("たのしいの{ending}"),
-                        (true, "は") => format!("べんりなんは{comma}"),
-                        (true, "で") => format!("べんりなんで{comma}"),
                         (true, "を" | "をも") => format!("べんりなの{ending}"),
                         (true, "では" | "でも") => format!("べんり{ending}"),
                         (

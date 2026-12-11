@@ -305,9 +305,6 @@ pub fn particle_tail<const N: usize>(
         previous
     };
     let (connector, ending) = match (plain_copula, particle) {
-        (true, "は") => ("なん", "は"),
-        (true, "で") => ("なん", "で"),
-        (false, "は" | "で") => ("ん", particle),
         (_, "を" | "をも") => (if plain_copula { "なの" } else { "の" }, particle),
         (true, "では" | "でも") => ("", particle),
         // A typed の stays explicit. Only the copula before it changes.
