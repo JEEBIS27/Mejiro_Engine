@@ -46,6 +46,7 @@ enum Head {
     Copula(Copula),
     Polite(crate::conjugation::PoliteForm),
     Te,
+    VerbTe,
     Past,
     Listing,
     Conditional(Option<Verb>),
@@ -148,7 +149,11 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
         }));
     }
     if suffix.ends_with('て') {
-        return Some(Head::Te);
+        return Some(if (form, suffix) == (6, "て") && verb.is_some() {
+            Head::VerbTe
+        } else {
+            Head::Te
+        });
     }
     match (form, suffix) {
         (4, "") => Some(Head::Renyou(verb)),
@@ -651,6 +656,21 @@ impl Pending {
 
     fn attach_form(self, form: usize, suffix: &str) -> Option<(Word, Option<Head>, usize, bool)> {
         let before = &self.text()[self.active_start..];
+        if matches!(self.head, Head::VerbTe) {
+            let verb = Verb {
+                class: VerbClass::IchidanLower,
+                lemma: word(&[before, "る"])?,
+            };
+            // An explicit te-form auxiliary can reuse the linker already on screen.
+            let text = if form == 6
+                && let Some(auxiliary) = suffix.strip_prefix('て').filter(|tail| !tail.is_empty())
+            {
+                word(&[before, auxiliary])?
+            } else {
+                verb.inflect(form, suffix)?
+            };
+            return Some((text, head(Some(verb), form, suffix, text), 0, false));
+        }
         let active = match self.head {
             Head::Verb(v) | Head::Passive { derived: v, .. } | Head::Renyou(Some(v)) => Some(v),
             _ => None,
@@ -764,7 +784,7 @@ impl Pending {
             verb.class,
             verb.lemma.as_str(),
             first.as_ref().map(Word::as_str),
-            matches!(self.head, Head::Te),
+            matches!(self.head, Head::Te | Head::VerbTe),
         );
         if (phonetic || matches!(self.head, Head::PhoneticVerb(_)))
             && connection != Connection::Renyou
@@ -789,7 +809,7 @@ impl Pending {
             ));
         }
         let link = match (connection, self.head) {
-            (Connection::Te | Connection::TeAuxiliary, Head::Te)
+            (Connection::Te | Connection::TeAuxiliary, Head::Te | Head::VerbTe)
             | (Connection::Renyou, Head::Renyou(_)) => word(&[before])?,
             (Connection::Te | Connection::TeAuxiliary, _) => active?.inflect(6, "て")?,
             (Connection::Renyou, _) => first?,

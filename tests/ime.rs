@@ -243,6 +243,46 @@ fn grammar_branch_matrix_preserves_translation() {
 }
 
 #[test]
+fn explanatory_verbs_join_every_polite_copula_form() {
+    use SegmentKind::{Copula, Particle, Verb};
+    use mejiro_engine::ime::VerbClass::{Kuru, Suru};
+
+    let rules = RuleStore::default();
+    for (left, lemma, link, class) in [
+        ("K", "くる", "の", Kuru),
+        ("Kn", "くる", "ん", Kuru),
+        ("S", "する", "の", Suru),
+        ("Sn", "する", "ん", Suru),
+    ] {
+        for (right, ending) in [
+            ("TN", "です"),
+            ("TNt", "でした"),
+            ("TNk", "でしょう"),
+            ("TNn", "ですね"),
+            ("TNnk", "ですが、"),
+            ("TNnt", "です。"),
+            ("TNtk", "ですか?"),
+            ("TNntk", "でして、"),
+        ] {
+            let stroke = format!("{left}-{right}");
+            let analysis = analyze(&stroke, State::default(), true, &rules).unwrap();
+            let text = analysis.canonical_text.as_str();
+            let spans = analysis.segments();
+            let segments: Vec<_> = spans
+                .iter()
+                .map(|span| (&text[span.start..span.end], span.kind))
+                .collect();
+            assert_eq!(
+                segments,
+                [(lemma, Verb), (link, Particle), (ending, Copula)],
+                "{stroke}"
+            );
+            assert_eq!(spans[0].verb.unwrap().class, Some(class), "{stroke}");
+        }
+    }
+}
+
+#[test]
 fn abbreviation_predicates_keep_lexical_and_grammar_spans_separate() {
     use SegmentKind::*;
 
@@ -261,6 +301,14 @@ fn abbreviation_predicates_keep_lexical_and_grammar_spans_separate() {
         ("Nn-TN", &[("なん", Particle), ("です", Copula)]),
         ("NAn-TN", &[("なん", Sound), ("です", Copula)]),
         ("n-TN", &[("ん", Particle), ("です", Copula)]),
+        (
+            "TNt-TN",
+            &[("っていう", Particle), ("から", Particle), ("です", Copula)],
+        ),
+        (
+            "TNk-SN",
+            &[("いう", Particle), ("から", Particle), ("だ", Copula)],
+        ),
         ("-SN", &[("だ", Copula)]),
         ("-SNt", &[("だった", Copula)]),
         ("-SNk", &[("だろう", Copula)]),
