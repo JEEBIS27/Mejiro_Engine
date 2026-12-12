@@ -429,7 +429,7 @@ fn abbreviation_predicate(
 
     let explanatory_verb = match cv {
         "K" => Some(("K-", KAHEN_LIST[5], Class::Kuru, None)),
-        "S" if r.particle.is_empty() => Some(("S-", SAHEN_LIST[5], Class::Suru, Some(0))),
+        "S" => Some(("S-", SAHEN_LIST[5], Class::Suru, Some(0))),
         _ => None,
     };
     if desu
@@ -498,13 +498,27 @@ fn abbreviation_predicate(
         } else {
             return Ok(None);
         };
-        if !s.star {
-            let prefix = match l.particle {
+        let prefix = if s.star {
+            ""
+        } else {
+            match l.particle {
                 "t" | "nt" => "って",
                 "k" | "nk" => "いう",
                 "tk" | "ntk" => "っていう",
                 _ => "",
-            };
+            }
+        };
+        // だから introduces a clause on its own. After quoted speech the
+        // preceding verb supplies the clause that the causal から follows.
+        let (prefix, reading, kind, lexical_context) = match (prefix, word) {
+            ("って", "だから") => ("っていう", "から", Kind::Particle, Context::Incomplete),
+            ("いう" | "っていう", "だから") => {
+                (prefix, "から", Kind::Particle, Context::Incomplete)
+            }
+            (_, "なに") => (prefix, "なん", Kind::GeneralAbbreviation, lexical_context),
+            _ => (prefix, word, Kind::GeneralAbbreviation, lexical_context),
+        };
+        if !prefix.is_empty() {
             push_predicate_segment(
                 &mut output,
                 trace,
@@ -513,14 +527,7 @@ fn abbreviation_predicate(
                 Context::Incomplete,
             )?;
         }
-        let reading = if word == "なに" { "なん" } else { word };
-        push_predicate_segment(
-            &mut output,
-            trace,
-            reading,
-            Kind::GeneralAbbreviation,
-            lexical_context,
-        )?;
+        push_predicate_segment(&mut output, trace, reading, kind, lexical_context)?;
         if !s.star && l.particle.contains('n') {
             push_predicate_segment(
                 &mut output,
