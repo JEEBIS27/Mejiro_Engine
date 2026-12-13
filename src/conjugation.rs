@@ -306,7 +306,7 @@ impl Conjugation {
         use VerbClass::*;
         let honorific_masu = matches!(
             suffix,
-            "ます" | "ました" | "ません" | "ませんでした" | "ましょう" | "まして"
+            "ます" | "ました" | "ません" | "ませんでした" | "ましょう" | "まして" | "ませんか?"
         );
         match (self.class, form) {
             (Suru | SuruSa, 8) if suffix == "ゃ" => Some("すり"),

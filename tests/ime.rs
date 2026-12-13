@@ -577,7 +577,7 @@ fn adjective_endings_preserve_their_form_and_provenance() {
 }
 
 #[test]
-fn release_keeps_the_verb_grid_and_adds_the_separate_input_changes() {
+fn release_inputs_keep_existing_abbreviations_and_use_the_new_verb_endings() {
     let rules = RuleStore::default();
     for (raw, expected) in [
         ("-SN", "だ"),
@@ -604,7 +604,7 @@ fn release_keeps_the_verb_grid_and_adds_the_separate_input_changes() {
         ("KYI-KAU*", "このようなこと"),
         ("KYIA-KAU*", "こういったこと"),
         ("TIA-SYAk*", "てらっしゃいます"),
-        ("KAt-Kk", "かかせます"),
+        ("KAt-Kk", "かいてください"),
         ("#KA-Kk", "かきます"),
     ] {
         let analysis = analyze(raw, State::default(), true, &rules).unwrap();

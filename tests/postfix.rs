@@ -29,13 +29,13 @@ fn composes_known_grammar_and_default_te_form() {
         (&["TKA-NA*", "n-n*"][..], "はなしていない"),
         (&["TKA-NA*", "nt-t*", "ntk-*"], "はなしたく"),
         (&["TKA-NA*", "nt-t*", "ntk-*", "-n*"], "はなしたくない"),
-        (&["TKAnt-NAtk*", "-ntk*"], "はなしたくて"),
+        (&["TKAnt-NAt*", "ntk-*", "-ntk*"], "はなしたくて"),
         (&["TKAnt-NAt*", "S-U"], "はなしたいそう"),
-        (&["KAt-Kk"], "かかせます"),
+        (&["KAt-K", "-k*"], "かかせます"),
         (&["#KA-Kk"], "かきます"),
         (&["TIA-SYAk*"], "てらっしゃいます"),
-        (&["TKAnt-NAk*", "-n*"], "はなしやすくない"),
-        (&["TKAnt-NAnk*", "-TKNA"], "はなしにくければ"),
+        (&["TKAnt-NA*", "-n*"], "はなしやすくない"),
+        (&["TKAnt-NAn*", "-TKNA"], "はなしにくければ"),
         (&["-ntk*", "-t*"], "してた"),
         (&["-ntk*", "-k*"], "してます"),
         (&["-ntk*", "-*"], "してる"),
@@ -83,6 +83,31 @@ fn composes_known_grammar_and_default_te_form() {
         (&["TKA-NA*", "TU-TNU*", "-SKI"], "はなしつづけている"),
         (&["TKA-NA*", "NA-ST"], "おはなしになる"),
         (&["TKA-NA*", "NA-STtk"], "おはなしになりました"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for stroke in strokes {
+            apply(&mut text, input(&mut session, stroke));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+}
+
+#[test]
+fn release_endings_work_as_postfix_and_preserve_the_derived_predicate() {
+    for (strokes, expected) in [
+        (&["YAU-SKN*", "t-k*"][..], "よんでください"),
+        (&["YAU-SKN*", "t-nk*"], "よまないでください"),
+        (&["YAU-SKN*", "nt-tk*"], "よんだら"),
+        (&["YAU-SKN*", "nt-ntk*"], "よまないで"),
+        (&["YAU-SKN*", "ntk-nk*"], "よみませんか?"),
+        (&["YAU-SKN*", "nk-n*"], "よんじゃう"),
+        (&["YAU-SKNntk*", "nk-n*"], "よんじゃう"),
+        (&["TKA-NAntk*", "nk-nt*"], "はなしちゃった"),
+        (&["YAUnk-SKNn*", "-t*"], "よんじゃった"),
+        (&["YAU-SKN*", "nk-nk*", "-t*"], "よんじゃいけなかった"),
+        (&["YAU-SKN*", "nt-nk*", "-t*"], "よまなくてよかった"),
     ] {
         let mut session = Session::new();
         session.set_postfix(true);

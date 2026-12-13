@@ -1,7 +1,7 @@
 //! Allocation-free connection of consecutive Mejiro grammatical strokes.
 use crate::{
-    Mode, Result, RuleStore, State, Stroke, Text,
-    conjugation::{Conjugation, stroke_ending},
+    Context, Mode, Result, RuleStore, State, Stroke, Text,
+    conjugation::{Conjugation, stroke_ending, voiced_suffix},
     ime::{self, AdjectiveEnding, SegmentKind, VerbClass, VerbInfo},
 };
 
@@ -122,6 +122,7 @@ pub(crate) fn adjectival_ending(suffix: &str) -> bool {
                 | "てほしい"
                 | "てよい"
                 | "ていい"
+                | "なくていい"
                 | "なく"
         )
 }
@@ -637,6 +638,13 @@ impl Pending {
                 && let Some(auxiliary) = suffix.strip_prefix('て').filter(|tail| !tail.is_empty())
             {
                 word(&[before, auxiliary])?
+            } else if form == 6 && suffix.starts_with("ちゃ") {
+                if let Some(stem) = before.strip_suffix('で') {
+                    let (voiced, rest) = voiced_suffix(suffix)?;
+                    word(&[stem, voiced, rest])?
+                } else {
+                    word(&[before.strip_suffix('て')?, suffix])?
+                }
             } else {
                 verb.inflect(form, suffix)?
             };
@@ -839,10 +847,15 @@ pub fn advance(
         return Ok(update);
     };
     let text = analysis.canonical_text.as_str();
-    let reading = if segment.kind == SegmentKind::Particle {
-        text.strip_suffix('、').unwrap_or(text)
-    } else {
-        text
+    let reading = match segment.kind {
+        SegmentKind::Particle => text.strip_suffix('、').unwrap_or(text),
+        SegmentKind::Verb | SegmentKind::FixedKana
+            if segment.verb.is_some()
+                && analysis.translation.output.context == Context::QuestionPredicate =>
+        {
+            text.strip_suffix('?').unwrap_or(text)
+        }
+        _ => text,
     };
     if !reading.chars().all(|ch| matches!(ch, 'ぁ'..='ゖ')) {
         return Ok(update);

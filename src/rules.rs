@@ -164,8 +164,11 @@ fn verb_context(left: &str, right: &str, desu: bool) -> Context {
             Context::Incomplete
         };
     }
-    if left == "ntk" && matches!(right, "k" | "ntk") {
+    if left == "ntk" && matches!(right, "k" | "nk" | "ntk") {
         return Context::QuestionPredicate;
+    }
+    if left == "t" && matches!(right, "k" | "tk" | "nt" | "nk") {
+        return Context::Incomplete;
     }
     if matches!(left, "nt" | "tk" | "ntk") {
         let is_complete = NOMINALIZABLE_EXCEPTIONS
