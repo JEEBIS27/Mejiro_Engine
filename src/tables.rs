@@ -114,9 +114,19 @@ pub const EXCEPTION_KANA: &[(&str, &str)] = &[
 pub const PARTICLE_KEY_LIST: &[&str] = &["", "n", "t", "k", "tk", "nt", "nk", "ntk"];
 pub const SECOND_SOUND_LIST: &[&str] = &["", "ん", "つ", "く", "っ", "ち", "き", "ー"];
 pub const L_PARTICLE: &[&str] = &["", "、", "に", "の", "で", "と", "を", "へ"];
-pub const R_PARTICLE: &[&str] = &["", "、", "は", "が", "も", "は、", "が、", "や"];
-pub const PARTICLE_EXCEPTIONS: &[(&str, &str)] =
-    &[("-nk", "、"), ("-nt", "。"), ("n-nk", "!"), ("n-nt", "?")];
+// Rows and columns both follow PARTICLE_KEY_LIST. The three empty control
+// positions and the fixed hiragana position are handled by the thumb rule.
+#[rustfmt::skip]
+pub(crate) const PARTICLE_GRID: [[&str; 8]; 8] = [
+    ["",     "",       "は",     "が",     "も",     "。",     "、",       "って"],
+    ["",     "",       "ては",   "まで",   "ても",   "?",      "!",        ""],
+    ["に",   "にして", "には",   "にたいして", "にも", "について", "にかんして", "によって"],
+    ["の",   "から",   "のは",   "のが",   "ので",   "のに",   "のか",     "のを"],
+    ["で",   "だけ",   "では",   "での",   "でも",   "こそ",   "しか",     "ではない"],
+    ["と",   "や",     "とは",   "との",   "とも",   "という", "とか",     "として"],
+    ["を",   "より",   "へ",     "への",   "よりも", "くらい", "か",       "による"],
+    ["な",   "など",   "なのは", "なの",   "なので", "なのに", "なのか",   "なら"],
+];
 pub const USERS_MAP: &[(&str, &str)] = &[];
 
 pub(crate) struct Demonstrative {
@@ -3957,7 +3967,6 @@ mod invariants {
             DIPHTHONGS,
             MINOR_DIPHTHONGS,
             EXCEPTION_KANA,
-            PARTICLE_EXCEPTIONS,
             USERS_MAP,
             ABSTRACT_MAP,
             ABSTRACT_MAP_LEFT,

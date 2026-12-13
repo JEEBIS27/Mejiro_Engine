@@ -73,10 +73,10 @@ fn grammar_uses_classified_output_not_suffix_guessing() {
     let mut s = Session::<20>::new();
     assert_eq!(input(&mut s, "n-*").output.text.as_str(), "している");
     assert_eq!(input(&mut s, "k-k").output.text.as_str(), "のが");
-    assert_eq!(input(&mut s, "k-k").output.text.as_str(), "な");
+    assert_eq!(input(&mut s, "ntk-").output.text.as_str(), "な");
     input(&mut s, "n-*");
     input(&mut s, "KA-STU");
-    assert_eq!(input(&mut s, "k-k").output.text.as_str(), "な");
+    assert_eq!(input(&mut s, "ntk-").output.text.as_str(), "な");
 }
 #[test]
 fn demonstrative_extended_general_abbreviations() {
@@ -176,41 +176,40 @@ fn general_readings_follow_the_directly_attached_particle() {
         ("St-t", "さらには"),
         ("St-tk", "さらにも"),
         ("S-tk", "すらも"),
-        ("Sn-tk", "すらも、"),
+        ("#S-tk", "すらも、"),
         ("N-", "なに"),
         ("Nk-", "なんの"),
         ("Ntk-", "なんで"),
-        ("Nntk-", "なんか"),
+        ("Nnk-nk", "なんか"),
         ("Ntk-t", "なんでは"),
-        ("Nntk-k", "なんかの"),
         ("N-n", "なんだ"),
         ("N-k", "なにが"),
         ("Nnk-", "なにを"),
         ("N-tk", "なにも"),
         ("Ntk-N", "なにで"),
-        ("Nntk-N", "なにか"),
+        ("Nnk-Nnk", "なにか"),
         ("Nk-N", "なにの"),
         ("STK-", "よう"),
         ("STKt-", "ように"),
-        ("STKk-k", "ような"),
+        ("STKntk-", "ような"),
         ("STKnk-", "さまを"),
         ("STNnk-YI*", "ようを"),
         ("TK-", "ほう"),
         ("TKt-", "ほうに"),
-        ("TKk-k", "ふうな"),
-        ("TKk-nk", "ふうな、"),
+        ("TKntk-", "ふうな"),
+        ("#TKntk-", "ふうな、"),
         ("TK-U", "ふう"),
         ("TKt-U", "ふうに"),
         ("S-U", "そう"),
         ("TN-", "だから"),
         ("TN-k", "だが"),
-        ("TNn-k", "だが、"),
-        ("TNntk-", "だからか"),
+        ("#TN-k", "だが、"),
+        ("TNnk-nk", "だからか"),
         ("TKN-", "べき"),
-        ("TKNntk-", "べきか"),
+        ("TKNnk-nk", "べきか"),
         ("TKN-n", "べきだ"),
         ("TKN-tk", "べくも"),
-        ("TKNn-tk", "べくも、"),
+        ("#TKN-tk", "べくも、"),
         ("K-TKN", "ことば"),
     ] {
         let result = translate(stroke, State::default(), true).unwrap();
@@ -257,92 +256,81 @@ fn noun_no_in_general_abbreviations_and_after_na() {
         assert_eq!(result.output.context, Context::AttributiveNa);
     }
     let mut session = Session::<20>::new();
-    assert_eq!(input(&mut session, "k-k").output.text.as_str(), "な");
-    assert_eq!(input(&mut session, "ntk-k").output.text.as_str(), "のか");
+    assert_eq!(input(&mut session, "ntk-").output.text.as_str(), "な");
+    assert_eq!(input(&mut session, "k-nk").output.text.as_str(), "のか");
     let mut session = Session::<20>::new();
-    input(&mut session, "k-k");
-    assert_eq!(input(&mut session, "ntk-nk").output.text.as_str(), "のか、");
+    input(&mut session, "ntk-");
+    assert_eq!(input(&mut session, "#k-nk").output.text.as_str(), "のか、");
 }
 #[test]
-fn particle_no_order_follows_the_previous_context() {
-    for (context, expected) in [
-        (Context::Unknown, ["のに", "での", "との", "への"]),
-        (Context::Place, ["のに", "での", "との", "への"]),
-        (Context::Noun, ["のに", "での", "との", "への"]),
-        (Context::Incomplete, ["のに", "での", "との", "への"]),
-        (Context::QuestionPredicate, ["のに", "での", "との", "への"]),
-        (Context::QuestionParticle, ["のに", "での", "との", "への"]),
-        (Context::Nominalizable, ["のに", "ので", "のと", "のか"]),
-        (Context::AttributiveNa, ["のに", "ので", "のと", "のか"]),
-        (Context::IndefiniteNoun, ["のに", "での", "との", "かの"]),
-    ] {
-        for (left, want) in ["t", "tk", "nt", "ntk"].into_iter().zip(expected) {
-            assert_eq!(
-                particle(left, "k", context).unwrap().text.as_str(),
-                want,
-                "{context:?} {left}-k"
-            );
-            assert_eq!(
-                particle(left, "nk", context).unwrap().text.as_str(),
-                format!("{want}、"),
-                "{context:?} {left}-nk"
-            );
+fn particle_grid_is_explicit_in_every_context() {
+    let keys = ["", "n", "t", "k", "tk", "nt", "nk", "ntk"];
+    #[rustfmt::skip]
+    let expected = [
+        ["", "", "は", "が", "も", "。", "、", "って"],
+        ["", "", "ては", "まで", "ても", "?", "!", "ん"],
+        ["に", "にして", "には", "にたいして", "にも", "について", "にかんして", "によって"],
+        ["の", "から", "のは", "のが", "ので", "のに", "のか", "のを"],
+        ["で", "だけ", "では", "での", "でも", "こそ", "しか", "ではない"],
+        ["と", "や", "とは", "との", "とも", "という", "とか", "として"],
+        ["を", "より", "へ", "への", "よりも", "くらい", "か", "による"],
+        ["な", "など", "なのは", "なの", "なので", "なのに", "なのか", "なら"],
+    ];
+    for (left, row) in keys.into_iter().zip(expected) {
+        for (right, reading) in keys.into_iter().zip(row) {
+            for context in [
+                Context::Unknown,
+                Context::Nominalizable,
+                Context::Place,
+                Context::IndefiniteNoun,
+            ] {
+                let mut state = State::default();
+                state.context = context;
+                let stroke = format!("{left}-{right}");
+                let t = preview(&stroke, state);
+                assert_eq!(t.output.text.as_str(), reading, "{stroke} {context:?}");
+                assert!(!t.dynamic_particle, "{stroke}");
+                let shifted = preview(&format!("#{stroke}"), state);
+                match stroke.as_str() {
+                    "-" => assert_eq!(shifted.request, Request::Repeat),
+                    "n-" | "-n" | "n-n" => {
+                        let key = match stroke.as_str() {
+                            "n-" => Key::F7,
+                            "-n" => Key::F6,
+                            _ => Key::F8,
+                        };
+                        assert_eq!(
+                            shifted.output.operations(),
+                            &[Operation {
+                                byte_offset: 0,
+                                key
+                            }]
+                        );
+                    }
+                    "-nt" | "-nk" | "n-nt" | "n-nk" | "n-ntk" => {
+                        let expected = match stroke.as_str() {
+                            "-nt" => "…",
+                            "-nk" => "・",
+                            "n-nt" => "〜",
+                            "n-nk" => "ー",
+                            _ => "っ",
+                        };
+                        assert_eq!(shifted.output.text.as_str(), expected, "{stroke}");
+                    }
+                    _ => {
+                        assert_eq!(
+                            shifted.output.text.as_str(),
+                            format!("{reading}、"),
+                            "{stroke}"
+                        );
+                        assert!(shifted.output.operations().is_empty(), "{stroke}");
+                    }
+                }
+            }
         }
-    }
-    for (context, want) in [
-        (Context::Unknown, "な"),
-        (Context::Place, "な"),
-        (Context::Nominalizable, "のが"),
-        (Context::AttributiveNa, "のが"),
-    ] {
-        assert_eq!(particle("k", "k", context).unwrap().text.as_str(), want);
-    }
-    assert_eq!(
-        particle("", "k", Context::Nominalizable)
-            .unwrap()
-            .text
-            .as_str(),
-        "が"
-    );
-    assert_eq!(
-        particle("n", "k", Context::Nominalizable)
-            .unwrap()
-            .text
-            .as_str(),
-        "が、"
-    );
-    for left in ["k", "tk", "nt", "ntk"] {
-        for right in ["k", "nk"] {
-            let stroke = format!("{left}-{right}");
-            assert!(
-                preview(&stroke, State::default()).dynamic_particle,
-                "{stroke}"
-            );
-        }
-    }
-    assert!(!preview("n-k", State::default()).dynamic_particle);
-    assert!(!preview("t-k", State::default()).dynamic_particle);
-    assert!(!preview("t-nk", State::default()).dynamic_particle);
-
-    for (previous, expected) in [
-        ("K-KAU", "での"),
-        ("n-*", "ので"),
-        ("K-", "ので"),
-        ("K-k", "ので"),
-        ("k-k", "ので"),
-    ] {
-        let mut session = Session::<20>::new();
-        let preceding = input(&mut session, previous);
-        if previous == "K-k" {
-            assert_eq!(preceding.output.text.as_str(), "きます");
-        }
-        assert_eq!(
-            input(&mut session, "tk-k").output.text.as_str(),
-            expected,
-            "{previous}"
-        );
     }
 }
+
 #[test]
 fn desu_uses_particle_or_the_selected_abbreviation() {
     for (stroke, expected) in [
@@ -391,30 +379,66 @@ fn desu_uses_particle_or_the_selected_abbreviation() {
 }
 #[test]
 fn he_ka_and_attached_particles() {
-    for (word, expected) in [
-        ("n-*", "か"),
-        ("-TNk", "か"),
-        ("K-T", "か"),
-        ("K-KAU", "へ"),
-        ("N-N", "か"),
-        ("KA-", "へ"),
+    for (stroke, expected) in [
+        ("Knk-Tk", "ことへの"),
+        ("Nnk-Nnk", "なにか"),
+        ("TKt-Sk", "はなしにたいして"),
+        ("#TKt-Snk", "はなしにかんして、"),
+        ("TKnk-Sn", "はなしより"),
+        ("TKnk-Stk", "はなしよりも"),
+        ("#TKnk-Snt", "はなしくらい、"),
+        ("#TK-Snk", "はなし・"),
+        ("SKn-", "わけである"),
+        ("SK-n", "わけだ"),
+        ("SKn-n", "わけだった"),
+        ("#SKn-", "わけである、"),
+        ("#SK-n", "わけだ、"),
+        ("#SKn-n", "わけだった、"),
+        ("SKtk-ntk", "わけではない"),
+        ("#SKtk-ntk", "わけではない、"),
     ] {
-        let mut s = Session::<20>::new();
-        input(&mut s, word);
+        let t = preview(stroke, State::default());
+        assert_eq!(t.output.text.as_str(), expected, "{stroke}");
+        assert!(t.output.operations().is_empty(), "{stroke}");
+    }
+}
+
+#[test]
+fn fixed_hiragana_is_not_transliterated_or_carried_into_the_next_stroke() {
+    for mode in [Mode::Kana, Mode::Romaji, Mode::Jis] {
+        let mut state = State::default();
+        state.mode = mode;
+        for (stroke, punctuation, expected) in [("n-ntk", "n-nt", "ん?"), ("#n-ntk", "n-nk", "っ!")]
+        {
+            let kana = preview(stroke, state);
+            assert!(!kana.next.pending_sokuon());
+            let punctuation = preview(punctuation, kana.next);
+            assert_eq!(
+                format!(
+                    "{}{}",
+                    kana.output.text.as_str(),
+                    punctuation.output.text.as_str()
+                ),
+                expected,
+                "{mode:?}"
+            );
+        }
+        let noun = preview("#TKn-Sntk", state);
+        assert!(noun.output.text.as_str().ends_with('っ'), "{mode:?}");
+        assert!(!noun.next.pending_sokuon());
+    }
+    let state = State::default();
+    for stroke in ["n-ntk", "#n-ntk", "#TKn-Sntk"] {
+        let analysis = ime::analyze(stroke, state, true, &RuleStore::default()).unwrap();
         assert_eq!(
-            input(&mut s, "ntk-").output.text.as_str(),
-            expected,
-            "{word}"
+            analysis.segments().last().unwrap().kind,
+            ime::SegmentKind::FixedKana
         );
     }
-    assert_eq!(
-        preview("Kntk-Tk", State::default()).output.text.as_str(),
-        "ことへの"
-    );
-    assert_eq!(
-        preview("Nntk-Nk", State::default()).output.text.as_str(),
-        "なにかの"
-    );
+    let unseparated = preview("#n", state);
+    assert_eq!(unseparated.output, preview("#n-", state).output);
+    assert_eq!(unseparated.request, Request::Output);
+    assert_eq!(preview("#n-U*", state).request, Request::Replay(0));
 }
 #[test]
 fn undo_restores_context_and_actual_receipt() {
@@ -425,7 +449,7 @@ fn undo_restores_context_and_actual_receipt() {
     let e = s.process("-U").unwrap();
     assert_eq!(e.kind, EventKind::Undo);
     assert_eq!(e.erase_units, 17);
-    assert_eq!(input(&mut s, "k-nk").output.text.as_str(), "のが、");
+    assert_eq!(input(&mut s, "#k-k").output.text.as_str(), "のが、");
 }
 #[test]
 fn undo_never_guesses_delete_counts() {
@@ -471,7 +495,7 @@ fn undo_restores_vowel_and_pending_tsu() {
     input(&mut s, "-U");
     assert_eq!(s.state(), before);
     s.set_typing_mode(Mode::Romaji).unwrap();
-    input(&mut s, "#-n");
+    input(&mut s, "#-Yn*");
     assert_eq!(input(&mut s, "KAtk-").output.text.as_str(), "ka");
     assert!(s.state().pending_sokuon());
     assert_eq!(input(&mut s, "KA-").output.text.as_str(), "kka");
@@ -483,7 +507,7 @@ fn undo_restores_vowel_and_pending_tsu() {
 fn undo_does_not_revert_user_mode_selection() {
     let mut s = Session::<20>::new();
     input(&mut s, "KA-");
-    input(&mut s, "#-n");
+    input(&mut s, "#-Yn*");
     input(&mut s, "-U");
     assert_eq!(s.state().mode, Mode::Romaji);
 }
@@ -495,7 +519,7 @@ fn repeat_uses_resolved_output() {
     for _ in 0..3 {
         assert_eq!(input(&mut s, "#-").output.text.as_str(), "のが");
     }
-    assert_eq!(input(&mut s, "k-k").output.text.as_str(), "な");
+    assert_eq!(input(&mut s, "ntk-").output.text.as_str(), "な");
     input(&mut s, "-U");
     assert_eq!(input(&mut s, "#-").output.text.as_str(), "のが");
 }
@@ -525,8 +549,8 @@ fn macro_record_replay_and_recording_order() {
     input(&mut s, "k-k");
     input(&mut s, "#-*");
     assert_eq!(s.recorded(0).unwrap().text.as_str(), "しているのが");
-    assert_eq!(input(&mut s, "#n").output.text.as_str(), "しているのが");
-    assert_eq!(input(&mut s, "k-k").output.text.as_str(), "な");
+    assert_eq!(input(&mut s, "#n-U*").output.text.as_str(), "しているのが");
+    assert_eq!(input(&mut s, "ntk-").output.text.as_str(), "な");
     input(&mut s, "#n*");
     input(&mut s, "#t*");
     input(&mut s, "KA-");
@@ -544,14 +568,14 @@ fn macro_records_rendered_text_without_reconversion() {
     for (mode, expected) in [(Mode::Romaji, "shiteirunoga,"), (Mode::Jis, "dwe.kt@<")] {
         let mut s = Session::<20>::new();
         s.set_typing_mode(mode).unwrap();
-        input(&mut s, "#-n");
+        input(&mut s, "#-Yn*");
         input(&mut s, "#n*");
         input(&mut s, "n-*");
-        input(&mut s, "k-nk");
+        input(&mut s, "#k-k");
         input(&mut s, "#-*");
         assert_eq!(s.recorded(0).unwrap().text.as_str(), expected);
         let saved = *s.recorded(0).unwrap();
-        assert_eq!(input(&mut s, "#n").output.text, saved.text);
+        assert_eq!(input(&mut s, "#n-U*").output.text, saved.text);
     }
 }
 #[test]
@@ -598,10 +622,10 @@ fn cursor_barriers_prevent_stale_undo() {
     let e = input(&mut s, "-A");
     assert_eq!(e.output.operations()[0].key, Key::Left);
     assert_eq!(s.history_len(), 0);
-    assert_eq!(input(&mut s, "k-k").output.text.as_str(), "な");
+    assert_eq!(input(&mut s, "ntk-").output.text.as_str(), "な");
     input(&mut s, "n-*");
     s.reset();
-    assert_eq!(input(&mut s, "ntk-").output.text.as_str(), "へ");
+    assert_eq!(input(&mut s, "nk-t").output.text.as_str(), "へ");
 }
 #[test]
 fn key_operations_and_text_are_distinct() -> Result<()> {
@@ -629,7 +653,7 @@ fn key_operations_and_text_are_distinct() -> Result<()> {
 #[test]
 fn sokuon_flushes_before_key_operations_and_can_be_undone() {
     let mut s = Session::<20>::new();
-    input(&mut s, "#-n");
+    input(&mut s, "#-Yn*");
     input(&mut s, "KAtk-");
     let e = input(&mut s, "-n");
     assert_eq!(e.output.text.as_str(), "ltsu");
@@ -697,7 +721,7 @@ fn multi_recorder_overflow_does_not_partially_record() {
 #[test]
 fn c_interface_matches_rust_and_rejects_invalid_states() {
     use mejiro_engine::ffi::*;
-    let raw = b"Kntk-Tk";
+    let raw = b"Knk-Tk";
     let state = CState::default();
     let mut out = core::mem::MaybeUninit::<CTranslation>::uninit();
     let rc = unsafe { mejiro_core_translate(raw.as_ptr(), raw.len(), &state, 1, out.as_mut_ptr()) };
@@ -740,7 +764,7 @@ fn overrides_break_context_and_undo_restores_it() {
     assert_eq!(s.state(), before);
     let e = s.process_override("きれい").unwrap();
     s.acknowledge(e.ticket.unwrap(), 3).unwrap();
-    assert_eq!(input(&mut s, "k-k").output.text.as_str(), "な");
+    assert_eq!(input(&mut s, "ntk-").output.text.as_str(), "な");
 }
 #[test]
 fn c_runtime_uses_common_history_without_allocator() {
@@ -785,8 +809,8 @@ fn c_runtime_uses_common_history_without_allocator() {
 #[test]
 fn ime_off_follows_optional_system_selection() {
     for (stroke, keys) in [
-        ("#-t", &[Key::ImeOn][..]),
-        ("#-k", &[Key::SelectAlternateSystem, Key::ImeOff][..]),
+        ("#-Yt*", &[Key::ImeOn][..]),
+        ("#-Yk*", &[Key::SelectAlternateSystem, Key::ImeOff][..]),
     ] {
         let expected: Vec<_> = keys
             .iter()
@@ -867,7 +891,7 @@ fn eager_romaji_sokuon_is_per_stroke_and_opt_in() {
     let mut s = Session::<20>::new();
     assert_eq!(s.process("KAtk-").unwrap().output.text.as_str(), "かっ");
     s.set_typing_mode(Mode::Romaji).unwrap();
-    s.process("#-n").unwrap();
+    s.process("#-Yn*").unwrap();
     assert_eq!(s.process("KAtk-").unwrap().output.text.as_str(), "ka");
     assert_eq!(s.process("TA-").unwrap().output.text.as_str(), "tta");
 
@@ -883,7 +907,7 @@ fn eager_romaji_sokuon_is_per_stroke_and_opt_in() {
     assert!(!s.state().pending_sokuon());
     assert_eq!(s.process("TA-").unwrap().output.text.as_str(), "ta");
     s.process("#-*").unwrap();
-    assert_eq!(s.process("#n").unwrap().output.text.as_str(), "kaltsuta");
+    assert_eq!(s.process("#n-U*").unwrap().output.text.as_str(), "kaltsuta");
     s.reset();
     assert_eq!(s.process("KAtk-").unwrap().output.text.as_str(), "kaltsu");
     assert_eq!(

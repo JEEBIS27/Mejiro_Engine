@@ -99,7 +99,8 @@ pub fn lookup(
 }
 
 fn is_hiragana(c: char) -> bool {
-    ('\u{3041}'..='\u{3096}').contains(&c) || matches!(c, 'ー' | '・' | '、' | '。' | '？')
+    ('\u{3041}'..='\u{3096}').contains(&c)
+        || matches!(c, 'ー' | '・' | '、' | '。' | '？' | '?' | '!' | '…' | '〜')
 }
 
 fn hand_parts() -> Vec<String> {
@@ -132,6 +133,15 @@ fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
         })
         .collect();
     let mut raw = BTreeSet::new();
+    let has_shifted_thumb = target.contains(['、', 'っ', '・', '…', '〜', 'ー']);
+    for left in PARTICLE_KEY_LIST {
+        for right in PARTICLE_KEY_LIST {
+            raw.insert(std::format!("{left}-{right}"));
+            if has_shifted_thumb {
+                raw.insert(std::format!("#{left}-{right}"));
+            }
+        }
+    }
     for l in &parts {
         if !l.is_empty() {
             raw.insert(std::format!("{l}-"));
@@ -344,9 +354,9 @@ fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
             Some((key.clone(), classify(&key, rules)))
         })
         .collect();
-    // The hash key repeats ordinary kana in one stroke. Add it only when the
-    // repeated text occurs in the query, so it cannot crowd unrelated output.
-    let mut repeated = Vec::new();
+    // Probe shifted abbreviations and repeated kana only when their expected
+    // output occurs in the query.
+    let mut shifted = Vec::new();
     for (key, kind) in &candidates {
         if key.starts_with('#') {
             continue;
@@ -355,20 +365,25 @@ fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
             continue;
         };
         let body = t.output.text.as_str();
-        if body.is_empty() || !target.contains(&std::format!("{body}{body}")) {
+        if body.is_empty()
+            || !(target.contains(&std::format!("{body}{body}"))
+                || target.contains(&std::format!("{body}、")))
+        {
             continue;
         }
-        let doubled = std::format!("#{key}");
-        if let Ok(t) = translate_with_rules(&doubled, State::default(), false, rules)
+        let chord = std::format!("#{key}");
+        if let Ok(t) = translate_with_rules(&chord, State::default(), false, rules)
             && t.request == Request::Output
             && t.output.operations().is_empty()
+            && !t.output.is_empty()
             && target.contains(t.output.text.as_str())
         {
-            repeated.push((doubled, *kind));
+            shifted.push((chord, *kind));
         }
     }
-    candidates.extend(repeated);
+    candidates.extend(shifted);
     candidates.sort_by(|a, b| a.0.cmp(&b.0));
+    candidates.dedup_by(|a, b| a.0 == b.0);
     candidates
 }
 
@@ -738,6 +753,18 @@ fn search(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shifted_thumb_input_has_reverse_routes() {
+        let rules = RuleStore::new();
+        for (reading, stroke) in [("っ!", "#n-ntk/n-nk"), ("はなしよりも、", "#TKnk-Stk")] {
+            let results = lookup(reading, &[], &rules).unwrap();
+            assert!(
+                results.all.iter().any(|c| c.strokes == stroke),
+                "{reading}: {:?}",
+                results.all
+            );
+        }
+    }
     #[test]
     fn itte_has_verb_and_basic_candidates() {
         let result = lookup("いって", &[], &RuleStore::new()).unwrap();
