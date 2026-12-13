@@ -485,7 +485,7 @@ impl Connection {
         explicit_te: bool,
     ) -> Self {
         use VerbClass::*;
-        if class == Suru && lemma == "とする" && ime::is_phonetic_to_suru(raw) {
+        if ime::is_independent_predicate(raw, class, lemma) {
             return Self::Unknown;
         }
         let ordinary = match (class, lemma) {

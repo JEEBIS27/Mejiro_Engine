@@ -271,11 +271,42 @@ pub(crate) fn capture(trace: &mut Option<&mut Trace>, text: &Text) {
 /// the registered stem of 賭する (TAU-SU*).
 pub fn is_phonetic_to_suru(raw: &str) -> bool {
     crate::Stroke::parse(raw).is_ok_and(|stroke| {
-        stroke.star
-            && !stroke.hash
-            && stroke.hyphen
-            && stroke.kana_key().is_ok_and(|key| key.as_str() == "TAU-")
+        stroke.star && stroke.hyphen && stroke.kana_key().is_ok_and(|key| key.as_str() == "TAU-")
     })
+}
+
+/// A predicate whose own particle or demonstrative determines the connection
+/// to the previous clause. The previous verb keeps the form the user entered.
+pub(crate) fn is_independent_predicate(raw: &str, class: VerbClass, lemma: &str) -> bool {
+    use VerbClass::*;
+    if (class, lemma) == (Suru, "とする") {
+        // The registered 賭する shares the reading but is a lexical verb.
+        return is_phonetic_to_suru(raw);
+    }
+    matches!(
+        (class, lemma),
+        (
+            Suru,
+            "きがする"
+                | "きにする"
+                | "ことにする"
+                | "ようにする"
+                | "にする"
+                | "にたいする"
+                | "にかんする"
+                | "こうする"
+                | "そうする"
+                | "どうする"
+        ) | (
+            GodanR,
+            "きになる" | "きにいる" | "ことになる" | "ようになる" | "にあたる" | "にかかわる"
+        ) | (IchidanUpper, "ことができる")
+            | (
+                IchidanLower,
+                "きをつける" | "とされる" | "といえる" | "とかんがえる"
+            )
+            | (GodanW, "とおもう" | "まにあう")
+    )
 }
 
 /// Same rules/state transition as `translate_with_rules`, plus information

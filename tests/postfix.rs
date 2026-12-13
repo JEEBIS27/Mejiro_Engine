@@ -597,6 +597,66 @@ fn automatic_verb_connections_choose_one_continuative_or_te_form() {
 }
 
 #[test]
+fn independent_predicates_preserve_the_preceding_verb() {
+    for (stroke, reading) in [
+        ("KI-KNA*", "きがする"),
+        ("KI-NA*", "きになる"),
+        ("NI-SU*", "きにする"),
+        ("KI-NI*", "きにいる"),
+        ("KI-TU*", "きをつける"),
+        ("KAU-TNIA*", "ことができる"),
+        ("TAU-NI*", "ことにする"),
+        ("KAU-NI*", "ことになる"),
+        ("YAU-NI*", "ようにする"),
+        ("YAU-*", "ようになる"),
+        ("TAU-SA*", "とされる"),
+        ("TAU-AU*", "とおもう"),
+        ("I-IA*", "といえる"),
+        ("KNA-IA*", "とかんがえる"),
+        ("NI-I*", "にたいする"),
+        ("NI-KA*", "にかんする"),
+        ("NI-TA*", "にあたる"),
+        ("NI-SKA*", "にかかわる"),
+        ("NI-*", "にする"),
+        ("SKNA-NI*", "まにあう"),
+        ("KIAU-*", "こうする"),
+        ("SIAU-*", "そうする"),
+        ("TNIAU-*", "どうする"),
+        ("#TAU-*", "とする"),
+    ] {
+        for (preceding, expected) in [("I-K", "いく"), ("I-Kntk", "いって")] {
+            let mut session = Session::new();
+            session.set_postfix(true);
+            assert_eq!(
+                input(&mut session, preceding).output.text.as_str(),
+                expected
+            );
+            let event = input(&mut session, stroke);
+            assert_eq!(event.erase_units, 0, "{preceding}/{stroke}");
+            assert_eq!(event.output.text.as_str(), reading, "{preceding}/{stroke}");
+        }
+    }
+}
+
+#[test]
+fn independent_predicates_take_their_own_postfix_endings() {
+    for (strokes, expected) in [
+        (&["I-K", "KI-KNA*", "-t*"][..], "いくきがした"),
+        (&["I-K", "KI-NA*", "-n*"], "いくきにならない"),
+        (&["I-K", "KAU-TNIA*", "-n*"], "いくことができない"),
+        (&["I-K", "TAU-AU*", "-t*"], "いくとおもった"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for stroke in strokes {
+            apply(&mut text, input(&mut session, stroke));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
+    }
+}
+
+#[test]
 fn lexical_endings_with_restricted_predecessors_do_not_join_indiscriminately() {
     use mejiro_engine::{Context, RuleKind};
     for (first, row, expected) in [("ま", "t", "まちわびる"), ("た", "be", "たべてわびる")]
