@@ -44,7 +44,7 @@ fn main() -> mejiro_engine::Result<()> {
 | `output` | 文字列・キー操作・出力の文法分類 |
 | `next` | 入力を確定した後の状態 |
 | `request` | 通常出力、undo、繰り返し、モード変更、マクロ操作の要求 |
-| `dynamic_particle` | 文脈で変化する単独助詞の構文かどうか |
+| `dynamic_particle` | 互換フィールド。固定助詞表では `false` |
 
 `request` が `Output` 以外の場合は、接続層で要求を処理します。
 確定入力の履歴もエンジンに任せる場合は、次の `Session` を使います。
@@ -137,7 +137,7 @@ use mejiro_engine::{Mode, Session};
 fn main() -> mejiro_engine::Result<()> {
     let mut session = Session::<20>::new();
     session.set_typing_mode(Mode::Romaji)?;
-    session.process("#-n")?;
+    session.process("#-Yn*")?;
     assert_eq!(session.state().mode, Mode::Romaji);
     assert_eq!(session.process("KA-")?.output.text.as_str(), "ka");
     Ok(())

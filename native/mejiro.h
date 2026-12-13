@@ -22,7 +22,7 @@ typedef enum {
     MEJIRO_SHIFT_RIGHT, MEJIRO_SHIFT_UP, MEJIRO_SHIFT_HOME, MEJIRO_SHIFT_END,
     MEJIRO_SHIFT_RETURN, MEJIRO_CTRL_RETURN, MEJIRO_F13, MEJIRO_F14,
     MEJIRO_SHIFT_0, MEJIRO_SELECT_ALTERNATE_SYSTEM, /* optional host-selected system */
-    MEJIRO_IME_ON, MEJIRO_IME_OFF
+    MEJIRO_IME_ON, MEJIRO_IME_OFF, MEJIRO_F6, MEJIRO_F7, MEJIRO_F8
 } mejiro_key;
 typedef struct { uint16_t byte_offset; uint8_t key, reserved; } mejiro_operation;
 /* Additive host-recording API; existing translation/event ABI stays unchanged.

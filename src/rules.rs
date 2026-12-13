@@ -72,70 +72,50 @@ fn choose_he(context: Context, right: &str) -> &'static str {
     };
     if ka { "か" } else { "へ" }
 }
-pub fn particle(left: &str, right: &str, context: Context) -> Result<Output> {
+/// Resolve a pair of thumb groups on the unshifted particle layer.
+pub fn particle(left: &str, right: &str, _context: Context) -> Result<Output> {
+    thumb_output(left, right, false)
+}
+
+fn thumb_output(left: &str, right: &str, shifted: bool) -> Result<Output> {
     if !PARTICLE_KEY_LIST.contains(&left) || !PARTICLE_KEY_LIST.contains(&right) {
         return Err(Error::InvalidStroke);
     }
-    let mut out = Output::new();
-    let key = small_key(&[left, "-", right])?;
-    match key.as_str() {
-        "-n" => out.push_key(Key::Return)?,
-        "n-" => out.push_key(Key::Space)?,
-        "n-n" => out.push_key(Key::Tab)?,
+    let mut output = Output::new();
+    output.context = Context::Incomplete;
+    match (left, right, shifted) {
+        ("", "n", false) => output.push_key(Key::Return)?,
+        ("n", "", false) => output.push_key(Key::Space)?,
+        ("n", "n", false) => output.push_key(Key::Tab)?,
+        ("", "n", true) => output.push_key(Key::F6)?,
+        ("n", "", true) => output.push_key(Key::F7)?,
+        ("n", "n", true) => output.push_key(Key::F8)?,
+        ("", "nt", true) => output.push_text("…")?,
+        ("", "nk", true) => output.push_text("・")?,
+        ("n", "nt", true) => output.push_text("〜")?,
+        ("n", "nk", true) => output.push_text("ー")?,
+        ("n", "ntk", shifted) => {
+            output.push_fixed_hiragana(if shifted { 'っ' } else { 'ん' })?;
+        }
         _ => {
-            if let Some(text) = get(PARTICLE_EXCEPTIONS, key.as_str()) {
-                out.push_text(text)?;
-            } else {
-                let l = if left == "ntk" {
-                    choose_he(context, right)
-                } else {
-                    L_PARTICLE[particle_index(left)]
-                };
-                let r = R_PARTICLE[particle_index(right.strip_prefix('n').unwrap_or(right))];
-                if matches!(left, "n" | "") && right == "ntk" {
-                    out.push_text(R_PARTICLE[particle_index(right)])?;
-                    if left == "n" {
-                        out.push_text("、")?;
-                    }
-                } else if left == "n" && !right.is_empty() {
-                    out.push_text(r)?;
-                    out.push_text("、")?;
-                } else if !left.is_empty() && matches!(right, "k" | "nk") {
-                    if left == "k" {
-                        out.push_text("の")?;
-                        out.push_text(l)?;
-                        out.text = Text::of(
-                            if matches!(context, Context::Nominalizable | Context::AttributiveNa) {
-                                "のが"
-                            } else {
-                                "な"
-                            },
-                        )?;
-                    } else if left == "t"
-                        || matches!(context, Context::Nominalizable | Context::AttributiveNa)
-                    {
-                        out.push_text("の")?;
-                        out.push_text(l)?;
-                    } else {
-                        out.push_text(l)?;
-                        out.push_text("の")?;
-                    }
-                    if right.contains('n') {
-                        out.push_text("、")?;
-                    }
-                } else {
-                    out.push_text(l)?;
-                    out.push_text(r)?;
-                    if right.contains('n') {
-                        out.push_text("、")?;
-                    }
-                }
+            let text = PARTICLE_GRID[particle_index(left)][particle_index(right)];
+            output.context = particle_context(text);
+            output.push_text(text)?;
+            if shifted && !text.is_empty() {
+                output.push_text("、")?;
+                output.context = Context::Incomplete;
             }
         }
     }
-    out.context = particle_context(out.text.as_str());
-    Ok(out)
+    Ok(output)
 }
+
+// Enter, Space, and Tab keep their nominal copulas even on the shifted layer.
+fn attached_particle(left: &str, right: &str, shifted: bool) -> Result<Output> {
+    let copula = matches!((left, right), ("", "n") | ("n", "") | ("n", "n"));
+    thumb_output(left, right, shifted && !copula)
+}
+
 fn particle_context(text: &str) -> Context {
     if text == "な" {
         Context::AttributiveNa
@@ -151,7 +131,7 @@ fn attached_context(left: &str, right: &str, p: &Output, base: Context) -> Conte
     } else if left == "n" && matches!(right, "" | "n") {
         Context::Nominalizable
     } else {
-        particle_context(p.text.as_str())
+        p.context
     }
 }
 fn verb_context(left: &str, right: &str, desu: bool) -> Context {
@@ -186,7 +166,8 @@ fn verb_context(left: &str, right: &str, desu: bool) -> Context {
     }
 }
 pub(crate) fn fixed_ending(key: &str, s: &Stroke<'_>) -> Option<FixedEnding> {
-    if !s.hyphen || s.hash || s.star {
+    if !s.hyphen || s.star || (s.hash && s.left.particle.is_empty() && s.right.particle.is_empty())
+    {
         return None;
     }
     get(FIXED_ENDINGS, key).copied()
@@ -226,6 +207,9 @@ fn general_abbreviation(
         let mut output = Output::new();
         output.push_text(stem)?;
         output.push_text(form.suffix())?;
+        if s.hash {
+            output.push_text("、")?;
+        }
         output.context = form.context();
         ime::mark_fixed_ending(
             trace,
@@ -339,8 +323,8 @@ fn general_abbreviation(
     } else {
         (left, right)
     };
-    let p = particle(left, right, context)?;
-    // Use the resolved particle, since the same thumb keys can also produce な or のが.
+    let p = attached_particle(left, right, s.hash)?;
+    // Alternate abbreviation readings depend on the resolved suffix.
     let suffix = p.text.as_str().trim_end_matches('、');
     let reading = if builtin.is_some() {
         match key {
@@ -382,12 +366,18 @@ fn general_abbreviation(
         push_predicate_segment(&mut output, trace, "の", Kind::Particle, Context::Noun)?;
     }
     let suffix_start = output.text.as_str().len();
-    append_attached(&mut output, &p)?;
+    append_attached(&mut output, &p, s.hash)?;
     ime::mark(
         trace,
         suffix_start,
         output.text.as_str().len(),
-        if copula { Kind::Copula } else { Kind::Particle },
+        if p.fixed_hiragana_bytes != 0 {
+            Kind::FixedKana
+        } else if copula {
+            Kind::Copula
+        } else {
+            Kind::Particle
+        },
         if nominalize {
             output.context
         } else {
@@ -847,24 +837,24 @@ fn control(s: &Stroke<'_>, raw: &str) -> Option<Request> {
     match raw {
         "-U" => return Some(Request::Undo),
         "#-" | "#" => return Some(Request::Repeat),
-        "#-n" => return Some(Request::ToggleTyping),
+        "#-Yn*" => return Some(Request::ToggleTyping),
         _ => {}
     }
-    let pure = s.left.consonant.is_empty()
+    let macro_layer = s.hash
+        && s.star
+        && s.left.consonant.is_empty()
         && s.left.vowel.is_empty()
         && s.right.consonant.is_empty()
-        && s.right.vowel.is_empty()
         && s.right.particle.is_empty();
-    if s.hash && pure {
+    if macro_layer {
         if let Some(i) = MACRO_KEYS.iter().position(|p| *p == s.left.particle) {
-            if s.star {
-                return Some(Request::ToggleRecording(i as u8));
-            }
-            if !s.hyphen {
-                return Some(Request::Replay(i as u8));
-            }
+            return match s.right.vowel {
+                "" => Some(Request::ToggleRecording(i as u8)),
+                "U" => Some(Request::Replay(i as u8)),
+                _ => None,
+            };
         }
-        if s.left.particle.is_empty() && s.hyphen && s.star {
+        if s.left.particle.is_empty() && s.right.vowel.is_empty() && s.hyphen {
             return Some(Request::StopRecording);
         }
     }
@@ -873,10 +863,10 @@ fn control(s: &Stroke<'_>, raw: &str) -> Option<Request> {
 fn command(raw: &str) -> Option<(&'static str, Key, Key)> {
     use Key::*;
     Some(match raw {
-        "#-k" => ("", SelectAlternateSystem, ImeOff),
-        "#-t" => ("", ImeOn, None),
-        "#n-n" => ("", ShiftReturn, None),
-        "#-nk" => ("", CtrlReturn, None),
+        "#-Yk*" => ("", SelectAlternateSystem, ImeOff),
+        "#-Yt*" => ("", ImeOn, None),
+        "#n-Yn*" => ("", ShiftReturn, None),
+        "#-Ynk*" => ("", CtrlReturn, None),
         "-AU" => ("", Backspace, None),
         "-IU" => ("", Delete, None),
         "-A" => ("", Left, None),
@@ -1140,13 +1130,22 @@ fn convert(
         && r.consonant.is_empty()
         && r.vowel.is_empty();
     if no_kana && !s.star {
-        let p = particle(l.particle, r.particle, context)?;
+        let p = thumb_output(l.particle, r.particle, s.hash)?;
         if !p.is_empty() {
             ime::mark(
                 trace,
                 0,
                 p.text.as_str().len(),
-                Kind::Particle,
+                if p.fixed_hiragana_bytes != 0 {
+                    Kind::FixedKana
+                } else if matches!(
+                    p.text.as_str(),
+                    "。" | "、" | "?" | "!" | "…" | "・" | "〜" | "ー"
+                ) {
+                    Kind::CommandLiteral
+                } else {
+                    Kind::Particle
+                },
                 p.context,
                 None,
             )?;
@@ -1188,12 +1187,7 @@ fn convert(
         && !(l.particle == "ntk" && r.particle == "n")
         && !r.particle.is_empty()
     {
-        let local = if lk.as_str() == "な" {
-            Context::AttributiveNa
-        } else {
-            Context::Unknown
-        };
-        let p = particle(l.particle, r.particle, local)?;
+        let p = attached_particle(l.particle, r.particle, s.hash)?;
         output.context = attached_context(l.particle, r.particle, &p, Context::Unknown);
         output.text = lk;
         ime::mark(
@@ -1204,12 +1198,14 @@ fn convert(
             Context::Unknown,
             None,
         )?;
-        append_attached(&mut output, &p)?;
+        append_attached(&mut output, &p, s.hash)?;
         ime::mark(
             trace,
             lk.as_str().len(),
             output.text.as_str().len(),
-            if p.operations().is_empty() {
+            if p.fixed_hiragana_bytes != 0 {
+                Kind::FixedKana
+            } else if p.operations().is_empty() {
                 Kind::Particle
             } else {
                 Kind::Copula
@@ -1245,18 +1241,22 @@ fn convert(
     Ok(output)
 }
 
-fn append_attached(out: &mut Output, p: &Output) -> Result<()> {
-    if p.count == 1 {
-        match p.operations[0].key {
-            Key::Space => out.push_text("である")?,
-            Key::Return => out.push_text("だ")?,
-            Key::Tab => out.push_text("だった")?,
-            _ => out.append(p)?,
+fn append_attached(out: &mut Output, p: &Output, with_comma: bool) -> Result<()> {
+    if let [op] = p.operations() {
+        let reading = match op.key {
+            Key::Space => "である",
+            Key::Return => "だ",
+            Key::Tab => "だった",
+            _ => return out.append(p),
+        };
+        out.push_text(reading)?;
+        if with_comma {
+            out.push_text("、")?;
         }
+        Ok(())
     } else {
-        out.append(p)?;
+        out.append(p)
     }
-    Ok(())
 }
 
 /// One-hand rules share the ordinary phonetic and conjugation tables.

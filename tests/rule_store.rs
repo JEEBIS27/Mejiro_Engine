@@ -63,7 +63,7 @@ fn general_and_verb_rules_use_grammar_and_inflection() {
     assert_eq!(text(&session, "K-T"), "ここ");
     let event = session.process("K-T").unwrap();
     session.acknowledge(event.ticket.unwrap(), 2).unwrap();
-    assert_eq!(session.process("ntk-").unwrap().output.text.as_str(), "へ");
+    assert_eq!(session.process("nk-t").unwrap().output.text.as_str(), "へ");
     session.hide_rule(RuleKind::General, "K-T").unwrap();
     assert_ne!(text(&session, "K-T"), baseline);
     session.clear_rule(RuleKind::General, "K-T").unwrap();

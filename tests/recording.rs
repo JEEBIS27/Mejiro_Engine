@@ -18,7 +18,7 @@ fn external_batch_is_record_only_and_preserves_interleaving() {
     s.record_external(&[hid(1, 6), hid(2, 6)]).unwrap();
     s.process("KI-").unwrap();
     s.process("#-*").unwrap();
-    let replay = s.process("#n").unwrap();
+    let replay = s.process("#n-U*").unwrap();
     assert_eq!(replay.output.text.as_str(), "かき");
     let events = s.replayed_external();
     assert_eq!(events.len(), 2);
@@ -34,7 +34,7 @@ fn replay_records_into_other_slots_without_self_recursion() {
     s.process("KA-").unwrap();
     s.record_external(&[hid(1, 6), hid(2, 6)]).unwrap();
     s.process("#t*").unwrap();
-    s.process("#n").unwrap();
+    s.process("#n-U*").unwrap();
     assert_eq!(s.recorded(0).unwrap().text.as_str(), "か");
     assert_eq!(s.recorded_external(0).unwrap().len(), 2);
     assert_eq!(s.recorded(1).unwrap().text.as_str(), "か");
@@ -61,7 +61,7 @@ fn semantic_operations_and_external_events_share_a_stable_anchor() {
     s.record_external(&[hid(1, 6), hid(2, 6)]).unwrap();
     s.process("-n").unwrap();
     s.process("#-*").unwrap();
-    let e = s.process("#n").unwrap();
+    let e = s.process("#n-U*").unwrap();
     assert_eq!(e.output.operations().len(), 2);
     assert_eq!(s.replayed_external()[0].operation_index, 1);
 }
@@ -84,7 +84,7 @@ fn c_api_import_and_replay_query_have_no_partial_writes() {
         );
     }
     session.process("#-*").unwrap();
-    session.process("#n").unwrap();
+    session.process("#n-U*").unwrap();
     let mut out = [RecordedEvent::default(); 2];
     unsafe {
         assert_eq!(
@@ -110,7 +110,7 @@ fn override_clears_previous_replay_events() {
     s.process("#n*").unwrap();
     s.record_external(&[hid(1, 6), hid(2, 6)]).unwrap();
     s.process("#-*").unwrap();
-    s.process("#n").unwrap();
+    s.process("#n-U*").unwrap();
     assert_eq!(s.replayed_external().len(), 2);
     s.process_override("x").unwrap();
     assert!(s.replayed_external().is_empty());
