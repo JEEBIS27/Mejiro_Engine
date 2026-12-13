@@ -255,6 +255,9 @@ pub enum Key {
     SelectAlternateSystem, // Select an available alternate system; otherwise do nothing.
     ImeOn,
     ImeOff,
+    F6,
+    F7,
+    F8,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Operation {
@@ -270,6 +273,8 @@ pub struct Output {
     pub text: Text,
     operations: [Operation; MAX_OPERATIONS],
     count: usize,
+    // Trailing literal kana that bypasses typing conversion.
+    fixed_hiragana_bytes: u8,
     pub context: Context,
 }
 impl Default for Output {
@@ -283,6 +288,7 @@ impl Output {
             text: Text::new(),
             operations: [EMPTY_OPERATION; MAX_OPERATIONS],
             count: 0,
+            fixed_hiragana_bytes: 0,
             context: Context::Unknown,
         }
     }
@@ -294,6 +300,12 @@ impl Output {
     }
     pub fn push_text(&mut self, text: &str) -> Result<()> {
         self.text.push(text)
+    }
+    fn push_fixed_hiragana(&mut self, kana: char) -> Result<()> {
+        let mut bytes = [0; 4];
+        self.push_text(kana.encode_utf8(&mut bytes))?;
+        self.fixed_hiragana_bytes = kana.len_utf8() as u8;
+        Ok(())
     }
     pub fn push_key(&mut self, key: Key) -> Result<()> {
         if self.count == MAX_OPERATIONS {
@@ -312,6 +324,9 @@ impl Output {
         }
         let offset = self.text.len;
         self.text.push(other.text.as_str())?;
+        if !other.text.as_str().is_empty() {
+            self.fixed_hiragana_bytes = other.fixed_hiragana_bytes;
+        }
         for op in other.operations() {
             self.operations[self.count] = Operation {
                 byte_offset: offset + op.byte_offset,
@@ -395,14 +410,8 @@ impl<'a> Stroke<'a> {
             self.right.vowel,
         ])
     }
+    /// The thumb table now chooses the same particle in every context.
     pub fn dynamic_particle(&self) -> bool {
-        self.left.consonant.is_empty()
-            && self.left.vowel.is_empty()
-            && self.right.consonant.is_empty()
-            && self.right.vowel.is_empty()
-            && !self.star
-            && ((matches!(self.left.particle, "k" | "tk" | "nt")
-                && matches!(self.right.particle, "k" | "nk"))
-                || self.left.particle == "ntk")
+        false
     }
 }

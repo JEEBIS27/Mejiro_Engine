@@ -24,7 +24,7 @@ cargo build --release -p mejiro-native
 
 int main(void) {
     assert(mejiro_abi_version() == 1);
-    const uint8_t stroke[] = "Kntk-Tk";
+    const uint8_t stroke[] = "Knk-Tk";
     const mejiro_state initial = {0};
     mejiro_translation result;
     int32_t status = mejiro_core_translate(
@@ -65,7 +65,7 @@ cc -std=c11 -Wall -Wextra -Werror -I native example.c \
 | `output_context` | 出力の文法分類 |
 | `request` | 下表の要求種別 |
 | `argument` | マクロ操作の枠番号（0〜6） |
-| `dynamic_particle` | 文脈依存の単独助詞構文なら1 |
+| `dynamic_particle` | 旧版とのABI互換用。両手の固定助詞表では0 |
 
 | `request` | 意味 |
 | --- | --- |
