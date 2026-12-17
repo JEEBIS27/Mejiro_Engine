@@ -834,3 +834,25 @@ fn honorific_dictionary_keeps_distinct_outputs_and_filters_source_senses() {
         .unwrap();
     assert_eq!(cutting.0.as_str(), "おきりになる");
 }
+
+#[cfg(feature = "reverse")]
+#[test]
+fn reverse_finds_contracted_progressives_as_verbs() {
+    use mejiro_engine::reverse::{Kind, lookup};
+    let rules = RuleStore::default();
+    for (text, stroke) in [
+        ("よんでる", "#YAUn-SKN*"),
+        ("はなしてない", "#TKAn-NAn*"),
+        ("してない", "#n-n*"),
+        ("かいてます", "#KAn-Kk"),
+    ] {
+        let result = lookup(text, &[], &rules).unwrap();
+        assert!(
+            result
+                .all
+                .iter()
+                .any(|c| c.strokes == stroke && c.segments.iter().any(|s| s.kind == Kind::Verb)),
+            "{text} {stroke}"
+        );
+    }
+}

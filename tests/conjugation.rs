@@ -159,7 +159,8 @@ fn release_endings_are_available_on_normal_verb_strokes() {
             Context::QuestionPredicate,
         ),
         ("YAU-SKNntk*", "よんで", Context::Incomplete),
-        ("#YAUn-SKN*", "よんでいる", Context::Nominalizable),
+        ("YAUn-SKN*", "よんでいる", Context::Nominalizable),
+        ("#YAUn-SKN*", "よんでる", Context::Nominalizable),
     ] {
         let translation = translate(stroke, State::default(), true).unwrap();
         assert_eq!(translation.output.text.as_str(), expected, "{stroke}");

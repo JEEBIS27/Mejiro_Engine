@@ -118,6 +118,25 @@ fn hand_parts() -> Vec<String> {
 
 fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
     let parts = hand_parts();
+    // Only generate shifted verb strokes whose distinct suffix could occur
+    // in this query, including the voiced forms after 読む, 泳ぐ, etc.
+    let shifted_endings: Vec<_> = crate::tables::HASH_AUXILIARIES
+        .iter()
+        .zip(crate::tables::AUXILIARIES)
+        .enumerate()
+        .filter_map(|(i, (&(form, tail), &normal))| {
+            if (form, tail) == normal {
+                return None;
+            }
+            let matches = target.contains(tail)
+                || (form == 6
+                    && crate::conjugation::voiced_suffix(tail).is_some_and(|(voiced, rest)| {
+                        target.contains(&std::format!("{voiced}{rest}"))
+                    }));
+            let width = PARTICLE_KEY_LIST.len();
+            matches.then(|| (PARTICLE_KEY_LIST[i / width], PARTICLE_KEY_LIST[i % width]))
+        })
+        .collect();
     let mut raw = BTreeSet::new();
     let has_shifted_thumb = target.contains(['、', 'っ', '・', '…', '〜', 'ー']);
     for left in PARTICLE_KEY_LIST {
@@ -195,6 +214,11 @@ fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
         }
         for (c, _) in CONSONANTS {
             for v in ["", "I", "IA", "IU"] {
+                for &(lp, rp) in &shifted_endings {
+                    let left = std::format!("{}{}{lp}", parsed.left.consonant, parsed.left.vowel);
+                    raw.insert(std::format!("#{left}-{c}{v}{rp}"));
+                    raw.insert(std::format!("#{left}-{c}{v}{rp}*"));
+                }
                 for lp in PARTICLE_KEY_LIST {
                     for rp in PARTICLE_KEY_LIST {
                         let left =
@@ -236,6 +260,10 @@ fn seeds(target: &str, rules: &RuleStore) -> Vec<(String, Kind)> {
         }
         raw.insert(key.to_string());
         if let Some((l, r)) = key.split_once('-') {
+            for &(lp, rp) in &shifted_endings {
+                raw.insert(std::format!("#{l}{lp}-{r}{rp}"));
+                raw.insert(std::format!("#{l}{lp}-{r}{rp}*"));
+            }
             for lp in PARTICLE_KEY_LIST {
                 for rp in PARTICLE_KEY_LIST {
                     if r.is_empty() {
@@ -383,6 +411,15 @@ fn classify(raw: &str, rules: &RuleStore) -> Kind {
             .any(|s| s.kind == crate::ime::SegmentKind::Copula)
     {
         return Kind::General;
+    }
+    if s.hash
+        && let Ok(analysis) = crate::ime::analyze(raw, State::default(), false, rules)
+        && analysis
+            .segments()
+            .iter()
+            .any(|segment| segment.verb.is_some())
+    {
+        return Kind::Verb;
     }
     if l.consonant.is_empty() && l.vowel.is_empty() && r.consonant.is_empty() && r.vowel.is_empty()
     {

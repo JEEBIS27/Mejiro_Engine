@@ -703,7 +703,7 @@ fn lexical_endings_with_restricted_predecessors_do_not_join_indiscriminately() {
 
 #[test]
 fn special_keys_do_not_rewrite_inflected_or_adjectival_text() {
-    for raw in ["#-t*", "#-k*", "#n-n*", "#k-n*"] {
+    for raw in ["#-t*", "#-k*", "#k-n*"] {
         for start in ["-SY", "-SKIU", "TKAn-NA*", "TKAnt-NAt*", "#TKAnt-NAn*"] {
             let mut s = Session::new();
             s.set_postfix(true);
@@ -714,5 +714,56 @@ fn special_keys_do_not_rewrite_inflected_or_adjectival_text() {
             assert!(!ev.output.operations().is_empty());
             assert!(s.acknowledged_postfix().is_none());
         }
+    }
+}
+
+#[test]
+fn contracted_progressive_matches_direct_postfix_and_voiced_forms() {
+    for (key, tail) in [
+        ("", "る"),
+        ("n", "ない"),
+        ("t", "た"),
+        ("k", "ます"),
+        ("tk", "ました"),
+        ("nt", "なかった"),
+        ("nk", "ません"),
+        ("ntk", "て"),
+    ] {
+        for (base, stem, te) in [
+            ("TKA-NA*", "#TKAn-NA", "はなして"),
+            ("YAU-SKN*", "#YAUn-SKN", "よんで"),
+            ("KA-K", "#KAn-K", "かいて"),
+            ("K-", "#Kn-", "きて"),
+            ("I-K", "#In-K", "いって"),
+        ] {
+            let star = if base.ends_with('*') { "*" } else { "" };
+            let direct = format!("{stem}{key}{star}");
+            let modifier = format!("#n-{key}*");
+            for strokes in [&[direct.as_str()][..], &[base, modifier.as_str()]] {
+                let mut s = Session::new();
+                s.set_postfix(true);
+                let mut text = String::new();
+                for raw in strokes {
+                    apply(&mut text, input(&mut s, raw));
+                }
+                assert_eq!(text, format!("{te}{tail}"), "{strokes:?}");
+            }
+        }
+    }
+    for (strokes, expected) in [
+        (&["#nn*"][..], "してない"),
+        (&["#TKAn-NA*", "-t*"], "はなしてた"),
+        (&["YAU-SKN*", "#n-*", "-k*", "-t*"], "よんでました"),
+        (&["TKA-NAt*", "#n-n*"], "はなしたりしてない"),
+        (&["TKA-NA*", "-STIU", "#n-k*"], "はなしたりしてます"),
+        (&["YAU-SKNntk*", "#n-n*"], "よんでない"),
+    ] {
+        let mut s = Session::new();
+        s.set_postfix(true);
+        let mut text = String::new();
+        for raw in strokes {
+            apply(&mut text, input(&mut s, raw));
+        }
+        assert_eq!(text, expected, "{strokes:?}");
     }
 }

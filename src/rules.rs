@@ -847,7 +847,6 @@ fn command(raw: &str) -> Option<(&'static str, Key, Key)> {
     Some(match raw {
         "#-k*" => ("", SelectAlternateSystem, ImeOff),
         "#-t*" => ("", ImeOn, None),
-        "#n-n*" | "#nn*" => ("", ShiftReturn, None),
         "#k-n*" | "#kn*" => ("", CtrlReturn, None),
         "-AU" => ("", Backspace, None),
         "-IU" => ("", Delete, None),

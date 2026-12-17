@@ -1,8 +1,6 @@
 //! Verb inflection shared by stroke translation and dictionary adapters.
 pub use crate::honorific::{HonorificCandidate, HonorificLookup};
-pub use crate::tables::AUXILIARIES;
-/// Number-bar verb endings use the same table as ordinary verb endings.
-pub use crate::tables::AUXILIARIES as HASH_AUXILIARIES;
+pub use crate::tables::{AUXILIARIES, HASH_AUXILIARIES};
 use crate::{Error, InputMode, Result, Stroke, Text, get, ime::VerbClass, tables::*};
 
 /// A polite auxiliary at the end of a grammatical stroke. Recognize the
@@ -85,9 +83,17 @@ pub fn stroke_ending(stroke: &Stroke<'_>, mode: InputMode) -> Option<(usize, &'s
         InputMode::Right if empty(stroke.left) && !stroke.hash => {
             AUXILIARIES.get(index(stroke.right.particle)?).copied()
         }
-        _ => AUXILIARIES
-            .get(index(stroke.left.particle)? * 8 + index(stroke.right.particle)?)
-            .copied(),
+        _ => {
+            let table = if stroke.hash {
+                HASH_AUXILIARIES
+            } else {
+                AUXILIARIES
+            };
+            let row = index(stroke.left.particle)?;
+            table
+                .get(row * PARTICLE_KEY_LIST.len() + index(stroke.right.particle)?)
+                .copied()
+        }
     }
 }
 
