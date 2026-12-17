@@ -55,8 +55,8 @@ fn composes_known_grammar_and_default_te_form() {
         (&["TKA-NA*", "-ntk*", "-t*"], "はなしてた"),
         (&["YAU-SKNntk*", "-t*"], "よんでた"),
         (&["-ntk*", "-t*", "-STA"], "してたら"),
-        (&["-SYntk", "-t*"], "しくてした"),
-        (&["-SY", "-ntk*", "-t*"], "しくてした"),
+        (&["-SYntk", "-t*"], "しかった"),
+        (&["-SY", "-ntk*", "-t*"], "しかった"),
         (&["n-*", "-t*"], "していた"),
         (&["TKA-NAk*", "-t*"], "はなしました"),
         (&["TKA-NAk*", "ntk-*", "-t*"], "はなしました"),
@@ -64,7 +64,7 @@ fn composes_known_grammar_and_default_te_form() {
         (&["TKA-NAnk*", "-ntk*"], "はなしませんで"),
         (&["TKA-NAk*", "-n*", "-t*"], "はなしませんでした"),
         (&["TKA-NAk*", "-nt*"], "はなしませんでした"),
-        (&["TKA-NAtk*", "-n*"], "はなしましたりはしない"),
+        (&["TKA-NAtk*", "-n*"], "はなしたりはしません"),
         (&["TKA-NAk*", "-ntk*"], "はなしまして"),
         (&["TKA-NAk*", "ntk-ntk*"], "はなしましょう"),
         (&["TKAnk-NA*", "-tk*"], "はなしてしまいました"),
@@ -428,8 +428,8 @@ fn every_ending_pairs_with_every_postfix_stroke() {
     }
     starts.extend(
         [
-            "-TN", "-TNn", "-TNt", "-TNk", "-TNtk", "-TNnt", "-TNnk", "-TNntk", "-SNn", "-SNn",
-            "-SNnt", "-SNk", "-SNtk", "-SNnt", "-SNnk", "-SNntk", "SK-TN", "SK-SNn",
+            "-TN", "-TNn", "-TNt", "-TNk", "-TNtk", "-TNnt", "-TNnk", "-TNntk", "-SN", "-SNn",
+            "-SNt", "-SNk", "-SNtk", "-SNnt", "-SNnk", "-SNntk", "SK-TN", "SK-SNn",
         ]
         .map(String::from),
     );

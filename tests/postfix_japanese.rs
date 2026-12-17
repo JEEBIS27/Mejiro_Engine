@@ -1,0 +1,338 @@
+//! These expectations contain kana, not outputs of the conjugation engine.
+//! Columns are standalone postfix strokes. Each row is an independent first
+//! stroke, followed by the expected reading and the text after each column.
+use mejiro_engine::{EventKind, Session};
+
+const CASES: &str = include_str!("data/postfix-ja.tsv");
+const KEYS: [&str; 8] = ["", "n", "t", "k", "tk", "nt", "nk", "ntk"];
+
+fn type_sequence(strokes: &[&str]) -> String {
+    let mut session = Session::<4>::new();
+    session.set_postfix(true);
+    let mut text = String::new();
+    for &stroke in strokes {
+        let ev = session
+            .process(stroke)
+            .unwrap_or_else(|e| panic!("{strokes:?}: {e:?}"));
+        for _ in 0..ev.erase_units {
+            text.pop().expect("rewrite exceeded visible text");
+        }
+        if matches!(ev.kind, EventKind::Emit | EventKind::UndoRewrite) {
+            text.push_str(ev.output.text.as_str());
+        }
+        if let Some(ticket) = ev.ticket.filter(|_| !ev.output.is_empty()) {
+            let units = ev
+                .inserted_units
+                .map_or_else(|| ev.output.text.as_str().chars().count() as u32, u32::from);
+            session.acknowledge(ticket, units).unwrap();
+        }
+    }
+    text
+}
+
+fn modifiers() -> Vec<(String, usize)> {
+    let mut v = Vec::new();
+    for hash in ["", "#"] {
+        for (l, left) in KEYS.iter().enumerate() {
+            for (r, right) in KEYS.iter().enumerate() {
+                let raw = format!("{hash}{left}-{right}*");
+                if matches!(raw.as_str(), "#-*" | "#-t*" | "#-k*" | "#k-n*") {
+                    continue;
+                }
+                let idx = if hash == "#" && *left == "n" {
+                    64 + r
+                } else {
+                    8 * l + r
+                };
+                v.push((raw, idx));
+            }
+        }
+    }
+    for (i, raw) in ["-TKNA", "-STA", "-STIU"].iter().enumerate() {
+        v.push((raw.to_string(), 72 + i));
+    }
+    assert_eq!(v.len(), 127);
+    v
+}
+
+#[test]
+fn kana_after_direct_and_nested_endings() {
+    let mut lines = CASES.lines();
+    let headers: Vec<_> = lines.next().unwrap().split('\t').skip(2).collect();
+    assert_eq!(headers.len(), 75);
+    let modifiers = modifiers();
+    let mut seen = std::collections::BTreeSet::new();
+    for (row, line) in lines.enumerate() {
+        let fields: Vec<_> = line.split('\t').collect();
+        assert_eq!(fields.len(), 77);
+        let (start, base) = (fields[0], fields[1]);
+        assert!(seen.insert(start));
+        assert_eq!(type_sequence(&[start]), base, "{start}");
+        for (modifier, col) in &modifiers {
+            let expected = fields[2 + col];
+            assert_eq!(
+                type_sequence(&[start, modifier]),
+                expected,
+                "{start} / {modifier}"
+            );
+            // The same predicate assembled one layer at a time must behave
+            // exactly like its single-stroke spelling.
+            if row < 72 {
+                assert_eq!(
+                    type_sequence(&["TKA-NA*", headers[row], modifier]),
+                    expected,
+                    "TKA-NA* / {} / {modifier}",
+                    headers[row]
+                );
+                if row < 64 && !(8..16).contains(&row) {
+                    let shifted = format!("#{start}");
+                    assert_eq!(
+                        type_sequence(&[&shifted, modifier]),
+                        expected,
+                        "{shifted} / {modifier}"
+                    );
+                }
+            }
+            if (72..80).contains(&row) {
+                for ending in ["-SKIU", "-SI", "-SIU"] {
+                    let key = format!("{ending}{}", KEYS[row - 72]);
+                    let expected = if ending == "-SKIU" {
+                        expected.strip_prefix('し').unwrap()
+                    } else {
+                        expected
+                    };
+                    assert_eq!(
+                        type_sequence(&[&key, modifier]),
+                        expected,
+                        "{key} / {modifier}"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(seen.len(), 96);
+}
+
+#[test]
+fn later_modifiers_keep_the_active_word_and_scope() {
+    for (strokes, expected) in [
+        ("TA-KIA*/k-k*/t-*/-t*", "たすけさせられました"),
+        ("K-*/k-k*/t-*/-t*", "こさせられました"),
+        ("TKA-NA*/-nk*/n-t*/-n*", "はなしていなかったりはしません"),
+        ("TKA-NA*/-TKNA/-t*/-t*", "はなしたりしたりすれば"),
+        ("TKA-NA*/-k*/-ntk*/-t*", "はなしました"),
+        ("-TN/-ntk*/-t*", "でした"),
+        ("TKA-NA*/ntk-n*/n-*/#n-*/-n*", "はなさずにいない"),
+        ("TKA-NA*/n-t*/-STA/-n*", "はなしていなかったら"),
+        ("TKA-NA*/-k*/-k*/-t*", "はなしました"),
+        ("TKA-NA*/nt-t*/-k*/-t*", "はなしたかったです"),
+        ("TKA-NA*/nt-t*/-n*/-k*/-t*", "はなしたくなかったです"),
+        ("TKA-NA*/n-*/#n-n*/-t*", "はなしてなかった"),
+        ("TKA-NA*/n-k*/#n-*/-t*", "はなしてました"),
+        ("TKA-NA*/-t*/-n*/-t*", "はなしたりはしなかった"),
+        ("TKA-NA*/-TKNA/-t*/-n*/-n*", "はなしたりしなくなければ"),
+        ("-SY/-STIU/-TKNA/-n*/-n*", "しかったりしなくなければ"),
+        ("-SY/-ntk*/-t*/-STA/-TKNA", "しかったらば"),
+        ("-SY/-k*/-n*/-t*", "しくなかったです"),
+        ("-SKIU/-k*/-t*", "かったです"),
+        ("SK-TN/-k*/-n*/-t*", "わけではありませんでした"),
+        ("SK-SN/-k*/-t*", "わけでした"),
+        ("-SN/-t*/-STIU/-TKNA/-n*", "だったりしなければ"),
+        ("TKA-NA*/t-k*/-t*/-n*", "はなしてくださいといったりはしない"),
+        ("TKA-NA*/ntk-ntk*/-t*", "はなそうとした"),
+        ("TKA-NA*/t-*/k-*/-n*/-t*", "はなさせられなかった"),
+        ("TKA-NA*/k-*/t-*/-k*/-t*", "はなさせられました"),
+        ("TKA-NA*/tk-*/t-*/-k*/-t*", "はなせるようにさせました"),
+        ("TKA-NA*/tk-k*/t-*/-t*", "はなせるようにさせました"),
+        ("TKA-NA*/tk-*/tk-*/-n*", "はなせない"),
+        ("TKA-NA*/t-*/t-*/-n*", "はなさせない"),
+        ("TKA-NA*/k-*/k-*/-t*", "はなされた"),
+        ("YAU-SKN*/-ntk*/#n-*/-k*/-t*", "よんでました"),
+        ("YAU-SKN*/nk-n*/-k*/-t*", "よんじゃいました"),
+        ("YAU-SKN*/nt-ntk*/t-k*/-t*", "よまないでくださいといった"),
+        ("YAU-SKN*/-n*/t-k*/-t*", "よまないでくださいといった"),
+        ("TKA-NA*/-k*/ntk-*/-U/-n*", "はなしません"),
+        ("TKA-NA*/-k*/-t*/-U/-n*", "はなしません"),
+    ] {
+        assert_eq!(
+            type_sequence(&strokes.split('/').collect::<Vec<_>>()),
+            expected,
+            "{strokes}"
+        );
+    }
+}
+
+type Paradigms = std::collections::BTreeMap<&'static str, Vec<&'static str>>;
+
+fn read_paradigms(headers: &[&str]) -> Paradigms {
+    let mut endings = include_str!("data/postfix-ja-next.tsv").lines();
+    assert!(
+        endings
+            .next()
+            .unwrap()
+            .split('\t')
+            .skip(1)
+            .eq(headers.iter().copied())
+    );
+    let mut paradigms = std::collections::BTreeMap::new();
+    for line in endings {
+        let mut cols = line.split('\t');
+        let key = cols.next().unwrap();
+        let readings: Vec<_> = cols.collect();
+        assert_eq!(readings.len(), headers.len());
+        assert!(paradigms.insert(key, readings).is_none());
+    }
+    paradigms
+}
+
+fn expected_ending<'a>(
+    middle: &'a str,
+    paradigms: &'a Paradigms,
+) -> (&'a str, &'a str, &'a [&'static str]) {
+    middle
+        .char_indices()
+        .find_map(|(index, _)| {
+            let (prefix, ending) = middle.split_at(index);
+            Some((prefix, ending, paradigms.get(ending)?.as_slice()))
+        })
+        .unwrap_or_else(|| panic!("missing Japanese paradigm: {middle}"))
+}
+
+// Match the most specific kana ending of the independently expected
+// intermediate text. For example ていました and てしまいました have
+// different plain pasts. Each column gives the entire replacement for
+// that ending, including auxiliaries, negation and any linking words.
+#[test]
+fn third_stroke_matches_japanese_paradigms() {
+    use mejiro_engine::{RuleStore, State, postfix::advance, translate};
+    let rules = RuleStore::default();
+    let mut lines = CASES.lines();
+    let headers: Vec<_> = lines.next().unwrap().split('\t').skip(2).collect();
+    let grid: Vec<Vec<_>> = lines.map(|line| line.split('\t').collect()).collect();
+    let paradigms = read_paradigms(&headers);
+    let mut used = std::collections::BTreeSet::new();
+    let mut total = 0;
+    for row in &grid {
+        let start = row[0];
+        if row[1].ends_with(['。', '、']) {
+            continue;
+        }
+        let state = State::default();
+        let first = advance(start, state, &rules, None)
+            .unwrap()
+            .pending
+            .unwrap();
+        let next = translate(start, state, true).unwrap().next;
+        for (i, &b) in headers.iter().enumerate() {
+            let second = advance(b, next, &rules, Some(&first)).unwrap();
+            let p = second
+                .pending
+                .unwrap_or_else(|| panic!("missing predicate: {start}/{b}"));
+            let middle = row[2 + i];
+            assert_eq!(p.text(), middle, "{start}/{b}");
+            let (prefix, ending, expected) = expected_ending(middle, &paradigms);
+            used.insert(ending);
+            let same = grid.iter().find(|row| row[1] == middle);
+            let third = translate(b, next, true).unwrap().next;
+            for (k, &c) in headers.iter().enumerate() {
+                let change = advance(c, third, &rules, Some(&p))
+                    .unwrap_or_else(|e| panic!("{start}/{b}/{c}: {e:?}"));
+                let edit = change
+                    .replacement
+                    .unwrap_or_else(|| panic!("literal concatenation: {start}/{b}/{c}"));
+                let tail = change
+                    .pending
+                    .unwrap_or_else(|| panic!("lost predicate: {start}/{b}/{c}"));
+                let actual = format!("{}{}", &middle[..edit.common_bytes], edit.suffix());
+                assert_eq!(actual, tail.text(), "{start}/{b}/{c}");
+                let japanese = format!("{prefix}{}", expected[k]);
+                assert_eq!(actual, japanese, "{start}/{b}/{c} ({middle})");
+                if let Some(next_row) = same {
+                    assert_eq!(
+                        japanese,
+                        next_row[2 + k],
+                        "inconsistent reference: {middle}/{c}"
+                    );
+                }
+                total += 1;
+            }
+        }
+    }
+    assert_eq!(total, 93 * 75 * 75);
+    assert_eq!(used.len(), paradigms.len());
+}
+
+// A listing introduces a fresh する after a frozen prefix. Check the
+// *visible* sentence after two more modifiers, also beyond Session<4>'s
+// undo history. Each column of the ながら row supplies an independent
+// Japanese spelling of する, including the three fixed endings.
+#[test]
+fn every_pair_inside_a_later_listing() {
+    let mut cases = CASES.lines();
+    let columns: Vec<_> = cases.next().unwrap().split('\t').skip(2).collect();
+    let listing = cases.find(|row| row.starts_with("TKAntk-NAtk*\t")).unwrap();
+    let suru: Vec<_> = listing
+        .split('\t')
+        .skip(2)
+        .map(|cell| cell.strip_prefix("はなしながら").unwrap())
+        .collect();
+    let paradigms = read_paradigms(&columns);
+    assert_eq!(suru.len(), columns.len());
+    for (path, prefix) in [
+        ("TKA-NA*/-STIU", "はなしたり"),
+        ("YAU-SKN*/-t*/-STIU", "よんだり"),
+        ("-SY/-t*/-STIU", "しかったり"),
+        ("-SN/-n*/-t*/-STIU", "じゃなかったり"),
+        ("TKA-NA*/-t*/-n*/-t*/-STIU", "はなしたりはしなかったり"),
+        ("TKA-NA*/t-k*/-t*/-STIU", "はなしてくださいといったり"),
+        ("TKA-NA*/n-*/#n-n*/-t*/-STIU", "はなしてなかったり"),
+        ("TKA-NA*/nt-t*/-n*/-t*/-STIU", "はなしたくなかったり"),
+    ] {
+        let mut keys = path.split('/').collect::<Vec<_>>();
+        assert_eq!(type_sequence(&keys), prefix, "{path}");
+        for (&first, &middle) in columns.iter().zip(&suru) {
+            keys.push(first);
+            assert_eq!(
+                type_sequence(&keys),
+                format!("{prefix}{middle}"),
+                "{keys:?}"
+            );
+            let (fixed, _, endings) = expected_ending(middle, &paradigms);
+            for (&second, &ending) in columns.iter().zip(endings) {
+                keys.push(second);
+                assert_eq!(
+                    type_sequence(&keys),
+                    format!("{prefix}{fixed}{ending}"),
+                    "{keys:?}"
+                );
+                keys.pop();
+            }
+            keys.pop();
+        }
+    }
+}
+
+#[test]
+fn overflow_does_not_emit_a_detached_verb_or_lose_the_previous_reading() {
+    use mejiro_engine::{Error, RuleStore, State, postfix::advance, translate};
+    let rules = RuleStore::default();
+    let mut state = State::default();
+    let mut pending = None;
+    let mut reading = String::from("はなした");
+    for n in 0..=12 {
+        let stroke = if n == 0 { "TKA-NAt*" } else { "-t*" };
+        let edit = advance(stroke, state, &rules, pending.as_ref()).unwrap();
+        pending = edit.pending;
+        state = translate(stroke, state, true).unwrap().next;
+        if n != 0 {
+            reading.push_str("りした");
+        }
+        assert_eq!(pending.as_ref().unwrap().text(), reading);
+    }
+    assert!(matches!(
+        advance("-t*", state, &rules, pending.as_ref()),
+        Err(Error::Capacity)
+    ));
+    let conditional = advance("-STA", state, &rules, pending.as_ref()).unwrap();
+    assert_eq!(conditional.pending.unwrap().text(), format!("{reading}ら"));
+}
