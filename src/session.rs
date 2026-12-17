@@ -201,7 +201,9 @@ impl<const H: usize> Session<H> {
             .operations()
             .iter()
             .any(|op| !matches!(op.key, Key::Shift0 | Key::Return | Key::Space | Key::Tab));
-        let changed = !output.is_empty() || next != before;
+        let changed = !output.is_empty()
+            || next != before
+            || rewrite.is_some_and(|(removed, _, _)| removed != 0);
         let ticket = if changed && !barrier && H > 0 {
             self.serial = self.serial.wrapping_add(1);
             let entry = Entry {

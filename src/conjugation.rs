@@ -27,7 +27,7 @@ impl PoliteForm {
         .find(|form| suffix.ends_with(form.ending()))
     }
 
-    fn ending(self) -> &'static str {
+    pub(crate) fn ending(self) -> &'static str {
         match self {
             Self::Present => "ます",
             Self::Negative => "ません",
