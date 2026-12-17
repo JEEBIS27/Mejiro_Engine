@@ -1,7 +1,5 @@
 use super::*;
-use crate::conjugation::{
-    Conjugation, Honorific, HonorificLookup, nominalizing_stroke, stroke_ending, voiced_suffix,
-};
+use crate::conjugation::{Conjugation, stroke_ending, voiced_suffix};
 use crate::ime::{self, SegmentKind as Kind, Trace, VerbClass as Class, VerbInfo};
 fn particle_index(p: &str) -> usize {
     PARTICLE_KEY_LIST.iter().position(|s| *s == p).unwrap()
@@ -136,7 +134,7 @@ fn attached_context(left: &str, right: &str, p: &Output, base: Context) -> Conte
         p.context
     }
 }
-fn verb_context(left: &str, right: &str, desu: bool, number_bar: bool) -> Context {
+fn verb_context(left: &str, right: &str, desu: bool) -> Context {
     if desu {
         return if right == "k" {
             Context::QuestionPredicate
@@ -146,23 +144,11 @@ fn verb_context(left: &str, right: &str, desu: bool, number_bar: bool) -> Contex
             Context::Incomplete
         };
     }
-    let endings = if number_bar {
-        HASH_AUXILIARIES
-    } else {
-        AUXILIARIES
-    };
-    let (form, suffix) =
-        endings[particle_index(left) * PARTICLE_KEY_LIST.len() + particle_index(right)];
-    if matches!((form, suffix), (0, "")) {
-        return Context::Incomplete;
-    }
-    if crate::postfix::adjectival_ending(suffix)
-        || crate::postfix::derived_verb_class(suffix).is_some()
-    {
-        return Context::Nominalizable;
-    }
-    if left == "ntk" && matches!(right, "k" | "ntk") {
+    if left == "ntk" && matches!(right, "k" | "nk" | "ntk") {
         return Context::QuestionPredicate;
+    }
+    if left == "t" && matches!(right, "k" | "tk" | "nt" | "nk") {
+        return Context::Incomplete;
     }
     if matches!(left, "nt" | "tk" | "ntk") {
         let is_complete = NOMINALIZABLE_EXCEPTIONS
@@ -427,7 +413,7 @@ fn abbreviation_predicate(
     let cv = cv.as_str();
     let mut output = Output::new();
     output.context = if desu {
-        verb_context(l.particle, r.particle, true, s.hash)
+        verb_context(l.particle, r.particle, true)
     } else if matches!(r.particle, "" | "t" | "n" | "nt") {
         Context::Nominalizable
     } else {
@@ -691,79 +677,6 @@ fn observed_fixed_suru(
     )?;
     Ok(text)
 }
-fn honorific_verb(
-    honorific: Honorific,
-    stroke: &Stroke<'_>,
-    key: &str,
-    syllables: [&str; 3],
-    rules: &RuleStore,
-    trace: &mut Option<&mut Trace>,
-) -> Result<Option<Text>> {
-    let [left, left_syllable, right] = syllables;
-    let mut base = *stroke;
-    base.hash = false;
-    base.left.particle = "";
-    base.right.particle = "";
-    let mut source = Trace::default();
-    let lemma = verb(
-        &base,
-        key,
-        left,
-        left_syllable,
-        right,
-        rules,
-        &mut Some(&mut source),
-    )?;
-    if lemma.as_str().is_empty() {
-        return Ok(None);
-    }
-    let source_class = source.verb_class();
-    let Some((conjugation, root)) =
-        source_class.and_then(|class| Conjugation::for_lemma(class, lemma.as_str()))
-    else {
-        return Ok(Some(Text::new()));
-    };
-    let stem: Text = conjugation.inflect(root, 4, "")?;
-    if let Some(trace) = trace {
-        trace.honorific = HonorificLookup::new(honorific, lemma.as_str(), source_class);
-    }
-    let (text, class) =
-        match honorific.apply_for_source(lemma.as_str(), stem.as_str(), source_class, None) {
-            Some(result) => result,
-            None if source_class == Some(Class::GodanRHonorific)
-                || Honorific::has_fixed_treatment(lemma.as_str()) =>
-            {
-                (lemma, source_class)
-            }
-            None => return Ok(Some(Text::new())),
-        };
-    if class == Some(Class::Desu)
-        && let Some(noun) = text.as_str().strip_suffix('だ')
-    {
-        ime::mark(
-            trace,
-            0,
-            noun.len(),
-            Kind::GeneralAbbreviation,
-            Context::Noun,
-            None,
-        )?;
-        ime::mark(
-            trace,
-            noun.len(),
-            text.as_str().len(),
-            Kind::Copula,
-            Context::Nominalizable,
-            None,
-        )?;
-        return Ok(Some(text));
-    }
-    let boundary = class
-        .and_then(|class| Conjugation::for_lemma(class, text.as_str()))
-        .map(|(_, stem)| stem.len());
-    observed_verb(text, class, boundary, 5, trace).map(Some)
-}
-
 fn verb(
     s: &Stroke<'_>,
     key: &str,
@@ -1232,28 +1145,6 @@ fn convert(
     } else {
         Text::new()
     };
-    if let Some(honorific) = Honorific::for_stroke(s)
-        && let Some(word) = honorific_verb(
-            honorific,
-            s,
-            key.as_str(),
-            [lk.as_str(), left_syllable.as_str(), rk.as_str()],
-            rules,
-            trace,
-        )?
-    {
-        if !word.as_str().is_empty() {
-            output.text = word;
-            output.context = if matches!(honorific, Honorific::Request) {
-                Context::Incomplete
-            } else {
-                Context::Nominalizable
-            };
-        }
-        return Ok(output);
-    }
-    let nominal = !desu && nominalizing_stroke(s);
-    let mut ignored_trace = None;
     let word = verb(
         s,
         key.as_str(),
@@ -1261,27 +1152,11 @@ fn convert(
         left_syllable.as_str(),
         rk.as_str(),
         rules,
-        if nominal {
-            &mut ignored_trace
-        } else {
-            &mut *trace
-        },
+        trace,
     )?;
     if !word.as_str().is_empty() {
         output.text = word;
-        if nominal {
-            output.context = Context::Noun;
-            ime::mark(
-                trace,
-                0,
-                output.text.as_str().len(),
-                Kind::GeneralAbbreviation,
-                Context::Noun,
-                None,
-            )?;
-        } else {
-            output.context = verb_context(l.particle, r.particle, desu, s.hash);
-        }
+        output.context = verb_context(l.particle, r.particle, desu);
         return Ok(output);
     }
     if !lk.as_str().is_empty()
@@ -1596,7 +1471,7 @@ fn one_hand(
                     }),
                 )?;
             }
-            output.context = verb_context("", p, cv.as_str() == "TN" && star, false);
+            output.context = verb_context("", p, cv.as_str() == "TN" && star);
         }
     }
     finish_one_hand(output, next, h, trace)
@@ -1633,48 +1508,6 @@ fn finish_one_hand(
 #[cfg(test)]
 mod verb_tests {
     use super::*;
-
-    #[test]
-    fn registered_verbs_have_treatment_outputs_where_the_operation_applies() {
-        let rules = RuleStore::new();
-        for &(key, _) in VERB_MAP {
-            let (left, right) = key.split_once('-').unwrap();
-            let base = join(&[key, "*"]).unwrap();
-            let base = ime::analyze(base.as_str(), State::default(), true, &rules).unwrap();
-            let lemma = base.canonical_text.as_str();
-            for (bar, lp, rp) in [
-                ("", "t", "k"),
-                ("#", "t", "k"),
-                ("#", "", "k"),
-                ("#", "t", "ntk"),
-            ] {
-                let stroke = join(&[bar, left, lp, "-", right, rp, "*"]).unwrap();
-                let stroke = stroke.as_str();
-                let output = ime::analyze(stroke, State::default(), true, &rules)
-                    .unwrap_or_else(|err| panic!("{stroke}: {err:?}"));
-                let unavailable = matches!(
-                    (lemma, bar, lp, rp),
-                    ("きがする", _, _, _)
-                        | ("している", "#", "t", "k")
-                        | ("てもらう", "", "t", "k")
-                        | ("てもらう" | "てくれる", "#", "", "k")
-                        | ("てくれる", "#", "t", "k")
-                );
-                assert_eq!(
-                    output.canonical_text.as_str().is_empty(),
-                    unavailable,
-                    "{stroke} {lemma}"
-                );
-                if !unavailable {
-                    assert_eq!(output.segments()[0].kind, Kind::Verb, "{stroke}");
-                    assert!(
-                        !output.canonical_text.as_str().ends_with("ます"),
-                        "{stroke}"
-                    );
-                }
-            }
-        }
-    }
 
     fn stroke_order(key: &str) -> Text {
         let s = Stroke::parse(key).unwrap();

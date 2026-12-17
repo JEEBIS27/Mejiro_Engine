@@ -1,7 +1,7 @@
 //! Allocation-free connection of consecutive Mejiro grammatical strokes.
 use crate::{
-    Mode, Result, RuleStore, State, Stroke, Text,
-    conjugation::{Conjugation, Honorific, HonorificLookup, stroke_ending},
+    Context, Mode, Result, RuleStore, State, Stroke, Text,
+    conjugation::{Conjugation, stroke_ending, voiced_suffix},
     ime::{self, AdjectiveEnding, SegmentKind, VerbClass, VerbInfo},
 };
 
@@ -106,6 +106,7 @@ pub fn derived_verb<'a>(
     Some((class, lemma))
 }
 
+/// Whether an emitted verbal suffix has the paradigm of an i-adjective.
 pub(crate) fn adjectival_ending(suffix: &str) -> bool {
     suffix.ends_with("ない")
         || matches!(
@@ -121,6 +122,7 @@ pub(crate) fn adjectival_ending(suffix: &str) -> bool {
                 | "てほしい"
                 | "てよい"
                 | "ていい"
+                | "なくていい"
                 | "なく"
         )
 }
@@ -219,9 +221,10 @@ impl Replacement {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Update {
+    /// Treatment selected by the stroke, if the layout assigns one.
+    pub honorific: Option<crate::conjugation::HonorificLookup>,
     pub pending: Option<Pending>,
     pub replacement: Option<Replacement>,
-    pub honorific: Option<HonorificLookup>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -426,7 +429,6 @@ pub fn adjective_tail<const N: usize>(
     form: usize,
     suffix: &str,
 ) -> Option<Text<N>> {
-    use AdjectiveEnding::*;
     let regular_stem = previous
         .strip_suffix('い')
         .or_else(|| previous.strip_suffix('く'))?;
@@ -439,7 +441,7 @@ pub fn adjective_tail<const N: usize>(
         result.push(regular_stem).ok()?;
     }
     let ending = match (form, suffix) {
-        (4, "") => Continuative.suffix(),
+        (4, "") => "く",
         (4, "そう") if ii || previous.ends_with("ない") || previous.ends_with("なく") => {
             "さそう"
         }
@@ -450,16 +452,16 @@ pub fn adjective_tail<const N: usize>(
         (0, "ないで") => "くないで",
         (0, "なきゃ") => "くなきゃ",
         (0, "なけりゃ") => "くなけりゃ",
-        (6, "たら") => Tara.suffix(),
+        (6, "たら") => "かったら",
         (6, "たり") => "かったり",
         (0, "なかったら") => "くなかったら",
-        (0, "ない") => Negative.suffix(),
-        (0, "なかった") => NegativePast.suffix(),
+        (0, "ない") => "くない",
+        (0, "なかった") => "くなかった",
         (0, "なければ") => "くなければ",
-        (0, "なく") => NegativeContinuative.suffix(),
-        (8, "ば") => Conditional.suffix(),
-        (6, "た") => Past.suffix(),
-        (6, "て") => Te.suffix(),
+        (0, "なく") => "くなく",
+        (8, "ば") => "ければ",
+        (6, "た") => "かった",
+        (6, "て") => "くて",
         _ => return None,
     };
     result.push(ending).ok()?;
@@ -485,7 +487,7 @@ impl Connection {
         explicit_te: bool,
     ) -> Self {
         use VerbClass::*;
-        if class == Suru && lemma == "とする" && ime::is_phonetic_to_suru(raw) {
+        if ime::is_independent_predicate(raw, class, lemma) {
             return Self::Unknown;
         }
         let ordinary = match (class, lemma) {
@@ -626,34 +628,6 @@ pub fn phonetic_compound_verb(raw: &str, reading: &str) -> Option<VerbClass> {
 }
 
 impl Pending {
-    fn honorific_source(self) -> Option<Verb> {
-        match self.head {
-            Head::Verb(verb) | Head::Passive { derived: verb, .. } | Head::Renyou(Some(verb)) => {
-                Some(verb)
-            }
-            _ => None,
-        }
-    }
-
-    fn attach_honorific(self, honorific: Honorific) -> Option<(Word, Option<Head>, usize, bool)> {
-        let verb = self.honorific_source()?;
-        let stem = verb.inflect(4, "")?;
-        if let Some((text, class)) =
-            honorific.apply_for_source(verb.lemma.as_str(), stem.as_str(), Some(verb.class), None)
-        {
-            if class == Some(VerbClass::Desu)
-                && let Some(noun) = text.as_str().strip_suffix('だ')
-            {
-                return Some((text, Some(Head::Copula(Copula::Plain)), noun.len(), false));
-            }
-            let next = class.map(|class| Head::Verb(Verb { class, lemma: text }));
-            Some((text, next, 0, false))
-        } else {
-            let before = &self.text()[self.active_start..];
-            Some((word(&[before])?, Some(self.head), 0, self.root))
-        }
-    }
-
     fn attach_form(self, form: usize, suffix: &str) -> Option<(Word, Option<Head>, usize, bool)> {
         let before = &self.text()[self.active_start..];
         if matches!(self.head, Head::VerbTe) {
@@ -666,6 +640,13 @@ impl Pending {
                 && let Some(auxiliary) = suffix.strip_prefix('て').filter(|tail| !tail.is_empty())
             {
                 word(&[before, auxiliary])?
+            } else if form == 6 && suffix.starts_with("ちゃ") {
+                if let Some(stem) = before.strip_suffix('で') {
+                    let (voiced, rest) = voiced_suffix(suffix)?;
+                    word(&[stem, voiced, rest])?
+                } else {
+                    word(&[before.strip_suffix('て')?, suffix])?
+                }
             } else {
                 verb.inflect(form, suffix)?
             };
@@ -854,9 +835,9 @@ pub fn advance(
     let commands = previous.is_none_or(|pending| pending.uses_commands(raw));
     let analysis = ime::analyze(raw, state, commands, rules)?;
     let mut update = Update {
+        honorific: analysis.honorific_lookup().copied(),
         pending: None,
         replacement: None,
-        honorific: analysis.honorific_lookup().copied(),
     };
     if analysis.translation.request != crate::Request::Output
         || analysis.translation.next.input_mode != state.input_mode
@@ -869,10 +850,15 @@ pub fn advance(
         return Ok(update);
     };
     let text = analysis.canonical_text.as_str();
-    let reading = if segment.kind == SegmentKind::Particle {
-        text.strip_suffix('、').unwrap_or(text)
-    } else {
-        text
+    let reading = match segment.kind {
+        SegmentKind::Particle => text.strip_suffix('、').unwrap_or(text),
+        SegmentKind::Verb | SegmentKind::FixedKana
+            if segment.verb.is_some()
+                && analysis.translation.output.context == Context::QuestionPredicate =>
+        {
+            text.strip_suffix('?').unwrap_or(text)
+        }
+        _ => text,
     };
     if !reading.chars().all(|ch| matches!(ch, 'ぁ'..='ゖ')) {
         return Ok(update);
@@ -921,12 +907,6 @@ pub fn advance(
                 })
         })
         .or_else(|| phonetic.map(|_| (5, "")));
-    let honorific = Honorific::modifier(raw, state.input_mode);
-    if let Some(honorific) = honorific
-        && let Some(verb) = previous.and_then(|pending| pending.honorific_source())
-    {
-        update.honorific = HonorificLookup::new(honorific, verb.lemma.as_str(), Some(verb.class));
-    }
     let fixed_form = (segment.kind == SegmentKind::FixedKana)
         .then(|| fixed_tail_form(raw, text))
         .flatten();
@@ -940,9 +920,7 @@ pub fn advance(
         active_start = segment.start;
         adjective_head(form)
     } else if let Some(previous) = previous
-        && let Some((modified, next, offset, is_root)) = if let Some(honorific) = honorific {
-            previous.attach_honorific(honorific)
-        } else if segment.kind == SegmentKind::Particle
+        && let Some((modified, next, offset, is_root)) = if segment.kind == SegmentKind::Particle
             && matches!(
                 previous.head,
                 Head::Verb(_)

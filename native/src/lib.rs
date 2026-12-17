@@ -273,10 +273,10 @@ mod tests {
         for (raw, expected, control) in [
             ("TNYIUntk-", "どぅー", 0),
             ("#", "", 2),
-            ("#n*", "してる", 0),
+            ("#n*", "している", 0),
             ("#-*", "", 3),
             ("#*", "", 3),
-            ("#n-U*", "うってる", 0),
+            ("#n-U*", "うっている", 0),
         ] {
             let state = NativeState::default();
             let mut next = state;
