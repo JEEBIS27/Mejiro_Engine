@@ -459,6 +459,7 @@ pub fn particle_tail<const N: usize>(
 
 /// Attach a modifier to a completed past or listing supplied by a text-only host.
 /// Use `advance` when stroke history is available to distinguish homophones.
+/// A plain past plus ます needs the verb class and returns `None` here.
 pub fn outer_suru<const N: usize>(
     previous: &str,
     listing: bool,
@@ -1039,6 +1040,29 @@ mod registered_tests {
     use super::advance;
     use crate::{RuleStore, State, tables::VERB_MAP, translate};
     use std::format;
+
+    #[test]
+    fn polite_after_past_matches_direct_polite_past_for_every_verb() {
+        let rules = RuleStore::default();
+        let state = State::default();
+        for &(stem, _) in VERB_MAP {
+            let past = format!("{stem}t*");
+            let first = advance(&past, state, &rules, None)
+                .unwrap()
+                .pending
+                .unwrap();
+            let next = translate(&past, state, true).unwrap().next;
+            let expected = translate(&format!("{stem}tk*"), state, true).unwrap();
+            for polite in ["-k*", "-tk*"] {
+                let edit = advance(polite, next, &rules, Some(&first))
+                    .unwrap()
+                    .replacement
+                    .unwrap();
+                let actual = format!("{}{}", &first.text()[..edit.common_bytes], edit.suffix());
+                assert_eq!(actual, expected.output.text.as_str(), "{past}/{polite}");
+            }
+        }
+    }
 
     // Exercise every dictionary entry, including the verbs with irregular
     // sound changes. The one-stroke spelling bypasses the postfix code.
