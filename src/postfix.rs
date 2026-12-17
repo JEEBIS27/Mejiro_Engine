@@ -36,6 +36,25 @@ enum Progression {
 }
 
 #[derive(Clone, Copy, Debug)]
+enum Modal {
+    Want,
+    Wish,
+    Permission,
+    Exemption,
+}
+
+impl Modal {
+    fn ending(self) -> (usize, &'static str) {
+        match self {
+            Self::Want => (4, "たい"),
+            Self::Wish => (6, "てほしい"),
+            Self::Permission => (6, "ていい"),
+            Self::Exemption => (0, "なくていい"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 enum Prediction {
     Copula,
     Verb(Verb),
@@ -82,6 +101,7 @@ enum Head {
     PhoneticVerb(Verb),
     Passive { original: Verb, derived: Verb },
     Adjective(Option<Progression>),
+    Negative(Verb),
     Copula(Copula),
     Polite(crate::conjugation::PoliteForm, Option<Verb>),
     PoliteLink(crate::conjugation::PoliteForm, Verb),
@@ -91,6 +111,9 @@ enum Head {
     Link,
     Volition(Option<Verb>),
     Request,
+    Invitation,
+    AdjectiveConfirmation,
+    Modal(Verb, Modal),
     Directive(Verb),
     Prediction(Prediction),
     NegativeIf(Progression),
@@ -177,13 +200,24 @@ pub(crate) fn adjectival_ending(suffix: &str) -> bool {
         )
 }
 
-fn inflected_base(verb: Option<Verb>, form: usize, suffix: &str, text: &str) -> Option<Verb> {
+fn inflected_base(
+    verb: Option<Verb>,
+    form: usize,
+    suffix: &str,
+    text: &str,
+    progress: Progression,
+) -> Option<Verb> {
     use VerbClass::*;
     match (form, suffix) {
-        (6, "た" | "て") => verb,
-        (2, "せた" | "せて") | (3, "れた" | "れて") | (9, "た" | "て") | (6, "ていた" | "てた") =>
-        {
-            let lemma = word(&[text.strip_suffix(['た', 'て'])?, "る"])?;
+        (6, "た" | "て") | (0, "ない") => verb,
+        (2, "せた" | "せて" | "せない")
+        | (3, "れた" | "れて" | "れない")
+        | (9, "た" | "て" | "ない")
+        | (6, "ていた" | "てた" | "ていない" | "てない") => {
+            let stem = text
+                .strip_suffix("ない")
+                .or_else(|| text.strip_suffix(['た', 'て']))?;
+            let lemma = word(&[stem, "る"])?;
             let class = if Conjugation::for_lemma(IchidanUpper, lemma.as_str()).is_some() {
                 IchidanUpper
             } else {
@@ -192,7 +226,12 @@ fn inflected_base(verb: Option<Verb>, form: usize, suffix: &str, text: &str) -> 
             Some(Verb {
                 lemma,
                 class,
-                layer: Layer::Lexical,
+                layer: match form {
+                    2 => Layer::Causative,
+                    3 => Layer::Passive(verb?.class),
+                    9 => Layer::Potential,
+                    _ => Layer::Progressive(progress),
+                },
             })
         }
         (6, "てしまった" | "ちゃった" | "てしまって") => Some(Verb {
@@ -247,6 +286,21 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
         };
         return Some(Head::Polite(polite, base));
     }
+    if let Some(v) = verb {
+        let modal = match (form, suffix) {
+            (4, "たい") => Some(Modal::Want),
+            (6, "てほしい") => Some(Modal::Wish),
+            (6, "ていい") => Some(Modal::Permission),
+            (0, "なくていい") => Some(Modal::Exemption),
+            _ => None,
+        };
+        if let Some(modal) = modal {
+            return Some(Head::Modal(v, modal));
+        }
+        if (form, suffix) == (4, "ませんか?") && v.class != Kureru {
+            return Some(Head::Invitation);
+        }
+    }
     match (form, suffix) {
         (6, "たら") => return Some(Head::Tara(verb)),
         (_, "てください" | "てくれ" | "なさい") if verb.is_some() => {
@@ -276,24 +330,20 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
         return Some(Head::Listing);
     }
     if adjectival_ending(suffix) {
-        return Some(Head::Adjective(match (form, suffix) {
-            (6, "ていない" | "てない") => Some(progress),
-            (0, "ない") => inherited,
-            _ => None,
-        }));
+        return Some(
+            inflected_base(verb, form, suffix, text.as_str(), progress)
+                .map_or(Head::Adjective(None), Head::Negative),
+        );
     }
     if suffix.ends_with('た') && text.as_str().ends_with(['た', 'だ']) {
         // Keep the verb behind た so that た + ら + ない works the same
         // whether the auxiliary and its past were entered together or apart.
-        let mut base = inflected_base(verb, form, suffix, text.as_str());
+        let base = inflected_base(verb, form, suffix, text.as_str(), progress);
         let aspect = match suffix {
             "ていた" | "てた" | "ていなかった" | "てなかった" => Some(progress),
             "た" | "なかった" => inherited,
             _ => None,
         };
-        if let (Some(v), Some(kind)) = (&mut base, aspect) {
-            v.layer = Layer::Progressive(kind);
-        }
         return Some(Head::Past(base, aspect));
     }
     if let Some((class, lemma)) = derived_verb(form, suffix, text.as_str()) {
@@ -320,7 +370,7 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
     if suffix.ends_with('て') {
         // A request following て must negate the verb that supplied て,
         // including auxiliaries already incorporated into the first stroke.
-        let source = inflected_base(verb, form, suffix, text.as_str());
+        let source = inflected_base(verb, form, suffix, text.as_str(), progress);
         return Some(source.map_or(Head::Te, Head::VerbTe));
     }
     match (form, suffix) {
@@ -1002,29 +1052,45 @@ pub fn advance(
         )
     {
         active_start = start;
-        if matches!(&text[start..], "でしょう" | "だろう") {
-            let mut prediction = Prediction::Copula;
-            if start == 0
-                && let Some(prev) = previous
-            {
-                let base = match prev.head {
-                    Head::Verb(v) | Head::Passive { derived: v, .. } => Some(Prediction::Verb(v)),
-                    Head::Adjective(_) if prev.text().ends_with('い') => {
-                        Some(Prediction::Adjective)
-                    }
-                    Head::Past(..) => Some(Prediction::Past),
-                    _ => None,
-                };
-                if let Some(base) = base {
-                    effective = word(&[prev.text(), text]).ok_or(crate::Error::Capacity)?;
-                    active_start = prev.active_start;
-                    prediction = base;
-                }
-            }
-            Some(Head::Prediction(prediction))
+        // A bare sentence ending can share the previous editable predicate.
+        // A stroke with its own noun (e.g. わけでしょう) starts a new one.
+        let prediction = matches!(&text[start..], "でしょう" | "だろう");
+        let mut next = if prediction {
+            Head::Prediction(Prediction::Copula)
         } else {
-            Some(Head::Request)
+            Head::Request
+        };
+        if start == 0
+            && let Some(prev) = previous
+        {
+            let joined = match prev.head {
+                Head::Verb(v) | Head::Passive { derived: v, .. } if prediction => {
+                    Some(Head::Prediction(Prediction::Verb(v)))
+                }
+                Head::Adjective(_)
+                | Head::Negative(_)
+                | Head::Modal(..)
+                | Head::Copula(Copula::Negative)
+                    if prev.text().ends_with('い') =>
+                {
+                    match text {
+                        "でしょう" | "だろう" => {
+                            Some(Head::Prediction(Prediction::Adjective))
+                        }
+                        "ですね" | "ですか?" => Some(Head::AdjectiveConfirmation),
+                        _ => None,
+                    }
+                }
+                Head::Past(..) if prediction => Some(Head::Prediction(Prediction::Past)),
+                _ => None,
+            };
+            if let Some(joined) = joined {
+                effective = word(&[prev.text(), text]).ok_or(crate::Error::Capacity)?;
+                active_start = prev.active_start;
+                next = joined;
+            }
         }
+        Some(next)
     } else if let Some(form) = adjective {
         active_start = segment.start;
         adjective_head(form)
@@ -1035,6 +1101,8 @@ pub fn advance(
                 Head::Verb(_)
                     | Head::Passive { .. }
                     | Head::Adjective(_)
+                    | Head::Modal(..)
+                    | Head::Negative(_)
                     | Head::Copula(_)
                     | Head::Polite(..)
                     | Head::PoliteAdjective(_)
@@ -1174,10 +1242,30 @@ mod registered_tests {
                 &[&format!("{left}t-{right}tk*"), "-n*"],
                 &format!("{}な", reading(&start).as_str()),
             );
-            verify(
-                &[&format!("{left}ntk-{right}k*"), "ntk-nk*"],
-                reading(&format!("{left}ntk-{right}nk*")).as_str(),
-            );
+            let suggestion = reading(&format!("{left}ntk-{right}k*"));
+            for end in ["k", "ntk"] {
+                verify(
+                    &[&format!("{left}ntk-{right}{end}*"), "ntk-nk*"],
+                    &format!("{}か?", suggestion.as_str()),
+                );
+            }
+            let full = format!("{left}nk-{right}*");
+            let short = format!("{left}nk-{right}n*");
+            verify(&[&full, "nk-n*"], reading(&short).as_str());
+            verify(&[&short, "nk-*"], reading(&full).as_str());
+            let first = advance(&start, State::default(), &rules, None).unwrap();
+            for inner in ["t-*", "n-*", "#n-*"] {
+                let action =
+                    advance(inner, State::default(), &rules, first.pending.as_ref()).unwrap();
+                for outer in ["nt-t*", "nt-k*", "nt-nt*", "nt-nk*"] {
+                    let expected =
+                        advance(outer, State::default(), &rules, action.pending.as_ref()).unwrap();
+                    verify(
+                        &[&start, outer, inner],
+                        expected.pending.as_ref().unwrap().text(),
+                    );
+                }
+            }
             for key in ["", "n", "t", "k", "tk", "nt", "nk", "ntk"] {
                 let full = format!("{left}n-{right}{key}*");
                 verify(

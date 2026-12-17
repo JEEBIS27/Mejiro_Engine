@@ -1,7 +1,7 @@
 //! Re-inflect the last grammatical unit. Only an explicitly recognized
 //! modifier reaches this module. A new lexical verb uses Connection instead.
 use super::{
-    Copula, Head, Layer, Pending, Prediction, Progression, Verb, Word, adjective_tail, head,
+    Copula, Head, Layer, Modal, Pending, Prediction, Progression, Verb, Word, adjective_tail, head,
     negative_condition, past_inside_condition, voiced_suffix, word,
 };
 use crate::{conjugation::PoliteForm, ime::VerbClass};
@@ -43,6 +43,23 @@ fn full_progressive(suffix: &str) -> Option<&str> {
         return Some(crate::tables::AUXILIARIES[crate::tables::PARTICLE_KEY_LIST.len() + i].1);
     }
     progressive(suffix).then_some(suffix)
+}
+
+// Switch only a grammatical completion, never a lexical しまう.
+fn completion(mut v: Verb, short: bool) -> Option<Verb> {
+    let lemma = v.lemma.as_str();
+    for (full, contracted) in [("てしまう", "ちゃう"), ("でしまう", "じゃう")] {
+        let (from, to) = if short {
+            (full, contracted)
+        } else {
+            (contracted, full)
+        };
+        if let Some(stem) = lemma.strip_suffix(from) {
+            v.lemma = word(&[stem, to])?;
+            break;
+        }
+    }
+    Some(v)
 }
 
 fn conjugate(verb: Verb, form: usize, suffix: &str) -> Option<Edit> {
@@ -100,6 +117,14 @@ fn conjugate(verb: Verb, form: usize, suffix: &str) -> Option<Edit> {
         let prefix = word(&[verb.lemma.as_str(), "ように"])?;
         return suru(prefix.as_str(), form, suffix);
     }
+    let verb = if verb.layer == Layer::Completion
+        && form == 6
+        && matches!(suffix, "てしまう" | "ちゃう" | "てしまった" | "ちゃった")
+    {
+        completion(verb, suffix.starts_with("ちゃ"))?
+    } else {
+        verb
+    };
     let (form, suffix) = match (verb.layer, form, suffix) {
         (Layer::Potential, 9, "る")
         | (Layer::Passive(_), 3, "れる")
@@ -363,7 +388,10 @@ fn adjective(
             word(&[plain, "でしょう"])?,
             Head::Prediction(Prediction::Adjective),
         )),
-        (4, "ませんか?") => Some(result(word(&[stem, "ないですか?"])?, Head::Request)),
+        (4, "ませんか?") => Some(result(
+            word(&[stem, "ないですか?"])?,
+            Head::AdjectiveConfirmation,
+        )),
         (1, "ず") => Some(result(word(&[stem, "なくて"])?, Head::AdjectiveTe(None))),
         (4, "ながら") => Some(result(word(&[plain, "ながら"])?, Head::Link)),
         (0, "ないでください") => suru(stem, form, suffix),
@@ -371,6 +399,15 @@ fn adjective(
         (6, _) if progressive(suffix) && plain.ends_with("ない") => {
             let base = plain.strip_suffix("ない")?;
             if let Some(kind) = aspect {
+                if matches!(suffix, "ていて" | "てて") {
+                    let stem = base.strip_suffix('い').unwrap_or(base);
+                    let ending = if suffix == "てて" && kind == Progression::Contractible {
+                        "なくて"
+                    } else {
+                        "いなくて"
+                    };
+                    return Some(result(word(&[stem, ending])?, Head::AdjectiveTe(aspect)));
+                }
                 let te = base.strip_suffix('い').unwrap_or(base);
                 let neg = match (
                     kind == Progression::Contractible
@@ -425,6 +462,24 @@ fn courteous(
             v.inflect(0, "なかった")?
         };
         return polite_past(past.as_str(), form, suffix);
+    }
+    if let Some(v) = verb
+        && v.layer == Layer::Completion
+        && p == Present
+        && matches!(
+            (form, suffix),
+            (6, "ちゃった" | "てしまう" | "てしまった" | "ちゃう")
+        )
+    {
+        return conjugate(
+            completion(v, suffix.starts_with("ちゃ"))?,
+            4,
+            if suffix.ends_with('た') {
+                "ました"
+            } else {
+                "ます"
+            },
+        );
     }
     if p == Continuative {
         return courteous(
@@ -484,6 +539,9 @@ fn courteous(
         }
         return Some(edit);
     }
+    if negative && (form, suffix) == (0, "なくていい") {
+        return conjugate(verb, form, suffix);
+    }
     if negative {
         let plain = verb.inflect(0, "ない")?;
         return adjective(plain.as_str(), true, form, suffix, verb.progression());
@@ -507,7 +565,17 @@ fn courteous(
         _ => (form, suffix),
     };
     let (text, next, offset, _) = conjugate(verb, f, s)?;
-    match next? {
+    let next = match next? {
+        Head::Negative(v) => Head::Adjective(v.progression()),
+        other => other,
+    };
+    match next {
+        Head::Modal(v, modal) => Some((
+            word(&[text.as_str(), "です"])?,
+            Some(Head::Modal(v, modal)),
+            offset,
+            false,
+        )),
         Head::Adjective(aspect) => {
             let (body, head, _, _) = adjective(&text.as_str()[offset..], false, 4, "ます", aspect)?;
             Some((
@@ -614,7 +682,10 @@ fn copular(before: &str, copula: Copula, form: usize, suffix: &str) -> Option<Ed
         | (6, "てほしい" | "てください" | "てくれ")
         | (0, "ないで" | "ないでください") => linked(
             "で",
-            as_verb("いる", VerbClass::IchidanUpper)?,
+            Verb {
+                layer: Layer::Progressive(Progression::Full),
+                ..as_verb("いる", VerbClass::IchidanUpper)?
+            },
             form,
             suffix,
         ),
@@ -695,9 +766,19 @@ fn condition(
         if let Some(v) = base {
             return linked(&tail[..offset], v, 8, "ば");
         }
-        if let Head::Adjective(kind) = next {
+        let adjective = match next {
+            Head::Negative(v) => Some(v.progression()),
+            Head::Modal(..) => Some(None),
+            Head::Adjective(kind) => Some(kind),
+            Head::AdjectiveTe(kind @ Some(_)) if matches!(suffix, "ていて" | "てて") => {
+                Some(kind)
+            }
+            _ => None,
+        };
+        if let Some(kind) = adjective {
+            let plain = tail.strip_suffix('て').unwrap_or(tail);
             return Some(result(
-                adjective_tail(tail, 8, "ば")?,
+                adjective_tail(plain, 8, "ば")?,
                 kind.map_or(Head::Conditional(None), Head::NegativeIf),
             ));
         }
@@ -723,6 +804,40 @@ fn condition(
     suru(base.as_str(), form, suffix)
 }
 
+// Keep an outer wish or permission when the modifier describes its action.
+// Negation and tense still inflect the adjective first (話したくない).
+fn modal_edit(before: &str, v: Verb, modal: Modal, form: usize, suffix: &str) -> Option<Edit> {
+    let polite = before.ends_with("です");
+    if matches!((form, suffix), (2, "せる") | (6, "ている" | "てる")) {
+        let (derived, inner, offset, _) = conjugate(v, form, suffix)?;
+        if let Some(Head::Verb(inner)) = inner {
+            let (f, s) = modal.ending();
+            let text = inner.inflect(f, s)?;
+            let text = if polite {
+                word(&[text.as_str(), "です"])?
+            } else {
+                text
+            };
+            return Some((
+                word(&[&derived.as_str()[..offset], text.as_str()])?,
+                Some(Head::Modal(inner, modal)),
+                offset,
+                false,
+            ));
+        }
+    }
+    let mut edit = adjective(before, polite, form, suffix, None)?;
+    if edit.0.as_str() == before || (form, suffix) == (4, "ます") {
+        edit.1 = Some(Head::Modal(v, modal));
+    }
+    Some(edit)
+}
+
+fn request_question(before: &str) -> Option<Edit> {
+    let stem = before.strip_suffix("ください")?;
+    Some(result(word(&[stem, "くださいませんか?"])?, Head::Request))
+}
+
 impl Pending {
     pub(super) fn attach_form(self, form: usize, suffix: &str) -> Option<Edit> {
         let before = &self.text()[self.active_start..];
@@ -732,6 +847,8 @@ impl Pending {
                 self.head,
                 Head::VerbTe(_)
                     | Head::Adjective(_)
+                    | Head::Modal(..)
+                    | Head::Negative(_)
                     | Head::Copula(
                         Copula::Plain
                             | Copula::Polite
@@ -747,6 +864,21 @@ impl Pending {
             )
         {
             return unchanged();
+        }
+        if let Head::Past(Some(v), _) | Head::Polite(PoliteForm::Past, Some(v)) = self.head
+            && v.layer == Layer::Completion
+            && (v.lemma.as_str().ends_with("しまう") == suffix.starts_with("ちゃ"))
+            && matches!(
+                (form, suffix),
+                (6, "てしまう" | "ちゃう" | "てしまった" | "ちゃった")
+            )
+        {
+            let v = completion(v, suffix.starts_with("ちゃ"))?;
+            return if matches!(self.head, Head::Polite(..)) {
+                conjugate(v, 4, "ました")
+            } else {
+                conjugate(v, 6, "た")
+            };
         }
         // A switch between ていた and てた (and their negative and
         // polite forms) keeps the past. A lexical 建てた has no such layer.
@@ -818,6 +950,12 @@ impl Pending {
             }
             Head::Conditional(v) => condition(before, v, form, suffix, None),
             Head::NegativeIf(kind) => condition(before, None, form, suffix, Some(kind)),
+            Head::VerbTe(v)
+                if matches!((form, suffix), (6, "ていい" | "てほしい"))
+                    && v.progression().is_none() =>
+            {
+                conjugate(v, form, suffix)
+            }
             Head::VerbTe(v) if matches!((form, suffix), (6, "てください" | "てくれ")) => {
                 Some(result(
                     word(&[before, suffix.strip_prefix('て')?])?,
@@ -850,6 +988,11 @@ impl Pending {
                 conjugate(v, form, suffix)
             }
             Head::Te | Head::Link => suru(before, form, suffix),
+            Head::Negative(v) if (form, suffix) == (0, "なくていい") => {
+                conjugate(v, form, suffix)
+            }
+            Head::Negative(v) => adjective(before, false, form, suffix, v.progression()),
+            Head::Modal(v, modal) => modal_edit(before, v, modal, form, suffix),
             Head::AdjectiveTe(kind) | Head::Adjective(kind) => {
                 adjective(before, false, form, suffix, kind)
             }
@@ -907,6 +1050,50 @@ impl Pending {
                 };
                 Some(result(text, Head::Request))
             }
+            Head::Directive(v)
+                if before.ends_with("なさい") && (form, suffix) == (6, "てください") =>
+            {
+                conjugate(v, form, suffix)
+            }
+            Head::Directive(_) | Head::Request
+                if before.ends_with("ください") && (form, suffix) == (4, "ませんか?") =>
+            {
+                request_question(before)
+            }
+            Head::Invitation if matches!((form, suffix), (4, "ましょう") | (7, "")) => {
+                let stem = before.strip_suffix("ませんか?")?;
+                Some(result(word(&[stem, "ましょうか?"])?, Head::Request))
+            }
+            Head::AdjectiveConfirmation if matches!((form, suffix), (6, "た") | (0, "ない")) => {
+                let ending = if before.ends_with("ですね") {
+                    "ですね"
+                } else {
+                    "ですか?"
+                };
+                let inner: Word = adjective_tail(before.strip_suffix(ending)?, form, suffix)?;
+                let next = if form == 0 { self.head } else { Head::Request };
+                Some(result(word(&[inner.as_str(), ending])?, next))
+            }
+            Head::Invitation | Head::AdjectiveConfirmation => unchanged(),
+            Head::Request if matches!((form, suffix), (6, "た") | (0, "ない")) => {
+                let negative = form == 0;
+                let text = match (before, negative) {
+                    ("ですね", false) => "でしたね",
+                    ("ですね", true) => "ではありませんね",
+                    ("ですか?", false) => "でしたか?",
+                    ("ですか?", true) => "ではありませんか?",
+                    ("だっけ？", false) => "だったっけ？",
+                    ("だっけ？", true) => "じゃなかったっけ？",
+                    ("でしたね", true) | ("ではありませんね", false) => {
+                        "ではありませんでしたね"
+                    }
+                    ("でしたか?", true) | ("ではありませんか?", false) => {
+                        "ではありませんでしたか?"
+                    }
+                    _ => return unchanged(),
+                };
+                Some(result(word(&[text])?, Head::Request))
+            }
             Head::Directive(_) | Head::Request => unchanged(),
             Head::Prediction(source) => {
                 if (form, suffix) == (4, "ます")
@@ -914,7 +1101,7 @@ impl Pending {
                 {
                     return Some(result(word(&[stem, "でしょう"])?, self.head));
                 }
-                if (form, suffix) != (6, "た") {
+                if !matches!((form, suffix), (6, "た") | (0, "ない")) {
                     return unchanged();
                 }
                 let ending = if before.ends_with("でしょう") {
@@ -922,22 +1109,38 @@ impl Pending {
                 } else {
                     "だろう"
                 };
-                let past = match source {
-                    Prediction::Copula => word(&["だった"])?,
-                    Prediction::Verb(v) => v.inflect(6, "た")?,
-                    Prediction::Adjective => adjective_tail(before.strip_suffix(ending)?, 6, "た")?,
+                let inner = match source {
+                    Prediction::Copula => word(&[if form == 0 {
+                        "じゃない"
+                    } else {
+                        "だった"
+                    }])?,
+                    Prediction::Verb(v) => v.inflect(form, suffix)?,
+                    Prediction::Adjective => {
+                        adjective_tail(before.strip_suffix(ending)?, form, suffix)?
+                    }
                     Prediction::Past => return unchanged(),
                 };
+                let next = if form == 0 {
+                    Prediction::Adjective
+                } else {
+                    Prediction::Past
+                };
                 Some(result(
-                    word(&[past.as_str(), ending])?,
-                    Head::Prediction(Prediction::Past),
+                    word(&[inner.as_str(), ending])?,
+                    Head::Prediction(next),
                 ))
             }
             Head::Volition(verb) => {
-                if (form, suffix) == (4, "ませんか?")
-                    && let Some(stem) = before.strip_suffix("ましょう")
-                {
-                    return Some(result(word(&[stem, "ませんか?"])?, Head::Request));
+                if (form, suffix) == (4, "ませんか?") {
+                    let polite = if before.ends_with("ましょう") {
+                        word(&[before])?
+                    } else if let Some(v) = verb {
+                        v.inflect(4, "ましょう")?
+                    } else {
+                        return unchanged();
+                    };
+                    return Some(result(word(&[polite.as_str(), "か?"])?, Head::Request));
                 }
                 if matches!((form, suffix), (4, "ます" | "ましょう"))
                     && !before.ends_with("ましょう")
