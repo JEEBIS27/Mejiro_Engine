@@ -64,7 +64,7 @@ mod tests {
     fn ime_commands_select_optional_system_before_off() {
         for (stroke, expected) in [
             ("#-t*", "}{PLOVER:MEJIRO_IME:on}{"),
-            ("#n-n*", "}{#Shift_L(Return)}{"),
+            ("#n-n*", "してない"),
             ("#k-n*", "}{#Ctrl_L(Return)}{"),
             (
                 "#-k*",

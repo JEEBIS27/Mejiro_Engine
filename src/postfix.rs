@@ -351,6 +351,13 @@ pub fn outer_suru<const N: usize>(
     form: usize,
     suffix: &str,
 ) -> Option<Text<N>> {
+    if form == 6 && crate::tables::CONTRACTED_PROGRESSIVE.contains(&suffix) {
+        let mut result = Text::new();
+        result.push(previous).ok()?;
+        result.push(if listing { "し" } else { "りし" }).ok()?;
+        result.push(suffix).ok()?;
+        return Some(result);
+    }
     let (link, inflection) = match (listing, form, suffix) {
         (true, 8, "ば") => ("", "すれば"),
         (true, 6, "た") => ("", "した"),

@@ -3455,7 +3455,8 @@ pub const ARU_LIST: &[&str] = &[
     "ありえ",
     "あれ",
 ];
-pub const AUXILIARIES: &[(usize, &str)] = &[
+pub const AUXILIARIES: &[(usize, &str)] = &NORMAL_ENDINGS;
+const NORMAL_ENDINGS: [(usize, &str); 64] = [
     (5, ""),
     (0, "ない"),
     (6, "た"),
@@ -3521,6 +3522,27 @@ pub const AUXILIARIES: &[(usize, &str)] = &[
     (4, "ませんか?"),
     (7, ""),
 ];
+pub(crate) const CONTRACTED_PROGRESSIVE: [&str; 8] = [
+    "てる",
+    "てない",
+    "てた",
+    "てます",
+    "てました",
+    "てなかった",
+    "てません",
+    "てて",
+];
+
+/// Left n selects the progressive row. The remaining rows follow the normal grid.
+pub const HASH_AUXILIARIES: &[(usize, &str)] = &{
+    let mut endings = NORMAL_ENDINGS;
+    let mut right = 0;
+    while right < CONTRACTED_PROGRESSIVE.len() {
+        endings[PARTICLE_KEY_LIST.len() + right] = (6, CONTRACTED_PROGRESSIVE[right]);
+        right += 1;
+    }
+    endings
+};
 pub const DESU: &[(&str, &str)] = &[
     ("", "です"),
     ("k", "でしょう"),
