@@ -120,6 +120,9 @@ impl Honorific {
 
     /// A stroke consisting solely of the verb marker and treatment keys.
     pub fn modifier(raw: &str, mode: InputMode) -> Option<Self> {
+        if crate::rules::reserved_stroke(raw) {
+            return None;
+        }
         Self::for_stroke(&bare_verb_modifier(raw, mode)?)
     }
 

@@ -909,6 +909,7 @@ pub enum Request {
     Undo,
     Repeat,
     ToggleTyping,
+    /// Legacy firmware request codes. The engine no longer emits these variants.
     ToggleRecording(u8),
     StopRecording,
     Replay(u8),
@@ -920,40 +921,21 @@ pub struct Translation {
     pub request: Request,
     pub dynamic_particle: bool,
 }
-fn control(s: &Stroke<'_>, raw: &str) -> Option<Request> {
+fn control(raw: &str) -> Option<Request> {
     match raw {
-        "-U" => return Some(Request::Undo),
-        "#-" | "#" => return Some(Request::Repeat),
-        "#-Yn*" => return Some(Request::ToggleTyping),
-        _ => {}
+        "-U" => Some(Request::Undo),
+        "#-" | "#" => Some(Request::Repeat),
+        "#-*" | "#*" => Some(Request::ToggleTyping),
+        _ => None,
     }
-    let macro_layer = s.hash
-        && s.star
-        && s.left.consonant.is_empty()
-        && s.left.vowel.is_empty()
-        && s.right.consonant.is_empty()
-        && s.right.particle.is_empty();
-    if macro_layer {
-        if let Some(i) = MACRO_KEYS.iter().position(|p| *p == s.left.particle) {
-            return match s.right.vowel {
-                "" => Some(Request::ToggleRecording(i as u8)),
-                "U" => Some(Request::Replay(i as u8)),
-                _ => None,
-            };
-        }
-        if s.left.particle.is_empty() && s.right.vowel.is_empty() && s.hyphen {
-            return Some(Request::StopRecording);
-        }
-    }
-    None
 }
 fn command(raw: &str) -> Option<(&'static str, Key, Key)> {
     use Key::*;
     Some(match raw {
-        "#-Yk*" => ("", SelectAlternateSystem, ImeOff),
-        "#-Yt*" => ("", ImeOn, None),
-        "#n-Yn*" => ("", ShiftReturn, None),
-        "#-Ynk*" => ("", CtrlReturn, None),
+        "#-k*" => ("", SelectAlternateSystem, ImeOff),
+        "#-t*" => ("", ImeOn, None),
+        "#n-n*" | "#nn*" => ("", ShiftReturn, None),
+        "#k-n*" | "#kn*" => ("", CtrlReturn, None),
         "-AU" => ("", Backspace, None),
         "-IU" => ("", Delete, None),
         "-A" => ("", Left, None),
@@ -1005,11 +987,7 @@ fn command(raw: &str) -> Option<(&'static str, Key, Key)> {
 }
 
 pub(crate) fn reserved_stroke(raw: &str) -> bool {
-    Stroke::parse(raw)
-        .ok()
-        .and_then(|s| control(&s, raw))
-        .is_some()
-        || command(raw).is_some()
+    control(raw).is_some() || command(raw).is_some()
 }
 
 /// Translate a committed-state snapshot without changing it. Set
@@ -1077,7 +1055,7 @@ pub(crate) fn translate_observed(
         );
     }
     next.input_mode = InputMode::Both;
-    if let Some(request) = control(&s, raw) {
+    if let Some(request) = control(raw) {
         return Ok(Translation {
             output,
             next,
