@@ -177,17 +177,17 @@ pub struct Analysis {
     pub canonical_text: Text,
     segments: [Segment; SEGMENT_CAPACITY],
     adjective_endings: [Option<AdjectiveEnding>; SEGMENT_CAPACITY],
-    honorific: Option<crate::conjugation::HonorificLookup>,
     len: usize,
 }
 impl Analysis {
-    pub fn segments(&self) -> &[Segment] {
-        &self.segments[..self.len]
+    /// This layout has no dedicated treatment strokes. Callers may query
+    /// the dictionary explicitly with `HonorificLookup::new`.
+    pub fn honorific_lookup(&self) -> Option<&crate::conjugation::HonorificLookup> {
+        None
     }
 
-    /// Lexical alternatives for an explicit treatment stroke.
-    pub fn honorific_lookup(&self) -> Option<&crate::conjugation::HonorificLookup> {
-        self.honorific.as_ref()
+    pub fn segments(&self) -> &[Segment] {
+        &self.segments[..self.len]
     }
 
     /// Grammar of an explicit i-adjective ending at the given segment index.
@@ -204,7 +204,6 @@ pub(crate) struct Trace {
     text: Text,
     segments: [Segment; SEGMENT_CAPACITY],
     adjective_endings: [Option<AdjectiveEnding>; SEGMENT_CAPACITY],
-    pub(crate) honorific: Option<crate::conjugation::HonorificLookup>,
     len: usize,
 }
 impl Default for Segment {
@@ -237,12 +236,6 @@ impl Trace {
         self.len += 1;
         Ok(())
     }
-    pub(crate) fn verb_class(&self) -> Option<VerbClass> {
-        self.segments[..self.len]
-            .iter()
-            .find_map(|segment| segment.verb?.class)
-    }
-
     pub(crate) fn capture(&mut self, text: &Text) {
         self.text = *text;
     }
@@ -284,11 +277,42 @@ pub(crate) fn capture(trace: &mut Option<&mut Trace>, text: &Text) {
 /// the registered stem of 賭する (TAU-SU*).
 pub fn is_phonetic_to_suru(raw: &str) -> bool {
     crate::Stroke::parse(raw).is_ok_and(|stroke| {
-        stroke.star
-            && !stroke.hash
-            && stroke.hyphen
-            && stroke.kana_key().is_ok_and(|key| key.as_str() == "TAU-")
+        stroke.star && stroke.hyphen && stroke.kana_key().is_ok_and(|key| key.as_str() == "TAU-")
     })
+}
+
+/// A predicate whose own particle or demonstrative determines the connection
+/// to the previous clause. The previous verb keeps the form the user entered.
+pub(crate) fn is_independent_predicate(raw: &str, class: VerbClass, lemma: &str) -> bool {
+    use VerbClass::*;
+    if (class, lemma) == (Suru, "とする") {
+        // The registered 賭する shares the reading but is a lexical verb.
+        return is_phonetic_to_suru(raw);
+    }
+    matches!(
+        (class, lemma),
+        (
+            Suru,
+            "きがする"
+                | "きにする"
+                | "ことにする"
+                | "ようにする"
+                | "にする"
+                | "にたいする"
+                | "にかんする"
+                | "こうする"
+                | "そうする"
+                | "どうする"
+        ) | (
+            GodanR,
+            "きになる" | "きにいる" | "ことになる" | "ようになる" | "にあたる" | "にかかわる"
+        ) | (IchidanUpper, "ことができる")
+            | (
+                IchidanLower,
+                "きをつける" | "とされる" | "といえる" | "とかんがえる"
+            )
+            | (GodanW, "とおもう" | "まにあう")
+    )
 }
 
 /// Same rules/state transition as `translate_with_rules`, plus information
@@ -318,7 +342,6 @@ pub fn analyze(
         canonical_text: trace.text,
         segments: trace.segments,
         adjective_endings: trace.adjective_endings,
-        honorific: trace.honorific,
         len: trace.len,
     })
 }

@@ -1,6 +1,8 @@
 //! Verb inflection shared by stroke translation and dictionary adapters.
 pub use crate::honorific::{HonorificCandidate, HonorificLookup};
-pub use crate::tables::{AUXILIARIES, HASH_AUXILIARIES};
+pub use crate::tables::AUXILIARIES;
+/// Number-bar verb endings use the same table as ordinary verb endings.
+pub use crate::tables::AUXILIARIES as HASH_AUXILIARIES;
 use crate::{Error, InputMode, Result, Stroke, Text, get, ime::VerbClass, tables::*};
 
 /// A polite auxiliary at the end of a grammatical stroke. Recognize the
@@ -70,33 +72,26 @@ impl PoliteForm {
     }
 }
 
-/// Select the ending used for a stroke, including its number-bar variant.
+/// Select the published ending used for a stroke.
 pub fn stroke_ending(stroke: &Stroke<'_>, mode: InputMode) -> Option<(usize, &'static str)> {
     let index = |p| PARTICLE_KEY_LIST.iter().position(|&value| value == p);
     let empty = |hand: crate::Hand<'_>| {
         hand.consonant.is_empty() && hand.vowel.is_empty() && hand.particle.is_empty()
     };
     match mode {
-        InputMode::Left if empty(stroke.right) && !stroke.star => LEGACY_AUXILIARIES
-            .get(index(stroke.left.particle)?)
-            .copied(),
-        InputMode::Right if empty(stroke.left) && !stroke.hash => LEGACY_AUXILIARIES
-            .get(index(stroke.right.particle)?)
-            .copied(),
-        _ => {
-            let endings = if stroke.hash {
-                HASH_AUXILIARIES
-            } else {
-                AUXILIARIES
-            };
-            endings
-                .get(index(stroke.left.particle)? * 8 + index(stroke.right.particle)?)
-                .copied()
+        InputMode::Left if empty(stroke.right) && !stroke.star => {
+            AUXILIARIES.get(index(stroke.left.particle)?).copied()
         }
+        InputMode::Right if empty(stroke.left) && !stroke.hash => {
+            AUXILIARIES.get(index(stroke.right.particle)?).copied()
+        }
+        _ => AUXILIARIES
+            .get(index(stroke.left.particle)? * 8 + index(stroke.right.particle)?)
+            .copied(),
     }
 }
 
-/// An explicit treatment or request selected on the two-hand verb grid.
+/// A treatment or request for a dictionary lookup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Honorific {
     Respectful,
@@ -106,24 +101,9 @@ pub enum Honorific {
 }
 
 impl Honorific {
-    pub(crate) fn for_stroke(stroke: &Stroke<'_>) -> Option<Self> {
-        Some(
-            match (stroke.hash, stroke.left.particle, stroke.right.particle) {
-                (false, "t", "k") => Self::Respectful,
-                (true, "t", "k") => Self::Humble,
-                (true, "", "k") => Self::Courteous,
-                (true, "t", "ntk") => Self::Request,
-                _ => return None,
-            },
-        )
-    }
-
-    /// A stroke consisting solely of the verb marker and treatment keys.
-    pub fn modifier(raw: &str, mode: InputMode) -> Option<Self> {
-        if crate::rules::reserved_stroke(raw) {
-            return None;
-        }
-        Self::for_stroke(&bare_verb_modifier(raw, mode)?)
+    /// No standalone treatment strokes are assigned in this layout.
+    pub fn modifier(_raw: &str, _mode: InputMode) -> Option<Self> {
+        None
     }
 
     pub fn apply<const N: usize>(
@@ -393,20 +373,6 @@ impl Honorific {
     }
 }
 
-fn bare_verb_modifier(raw: &str, mode: InputMode) -> Option<Stroke<'_>> {
-    let stroke = Stroke::parse(raw).ok()?;
-    (mode == InputMode::Both
-        && stroke.star
-        && [stroke.left, stroke.right]
-            .iter()
-            .all(|hand| hand.consonant.is_empty() && hand.vowel.is_empty()))
-    .then_some(stroke)
-}
-
-pub(crate) fn nominalizing_stroke(stroke: &Stroke<'_>) -> bool {
-    stroke.hash && stroke.left.particle == "k" && stroke.right.particle.is_empty()
-}
-
 pub(crate) fn voiced_suffix(suffix: &str) -> Option<(&str, &str)> {
     for (plain, voiced) in [
         ("て", "で"),
@@ -625,7 +591,7 @@ impl Conjugation {
         use VerbClass::*;
         let honorific_masu = matches!(
             suffix,
-            "ます" | "ました" | "ません" | "ませんでした" | "ましょう" | "まして"
+            "ます" | "ました" | "ません" | "ませんでした" | "ましょう" | "まして" | "ませんか?"
         );
         match (self.class, form) {
             (Suru | SuruSa, 8) if suffix == "ゃ" => Some("すり"),

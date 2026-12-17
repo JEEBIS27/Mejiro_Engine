@@ -136,6 +136,37 @@ fn honorific_strokes_keep_the_imperative_and_distinguish_masu_and_nagara() {
     );
 }
 
+#[test]
+fn release_endings_are_available_on_normal_verb_strokes() {
+    use mejiro_engine::translate;
+
+    for (stroke, expected, context) in [
+        ("YAUt-SKNk*", "よんでください", Context::Incomplete),
+        ("YAUt-SKNtk*", "よみなさい", Context::Incomplete),
+        ("YAUt-SKNnt*", "よんでくれ", Context::Incomplete),
+        ("YAUt-SKNnk*", "よまないでください", Context::Incomplete),
+        ("YAUnt-SKNk*", "よんでいい", Context::Nominalizable),
+        ("YAUnt-SKNtk*", "よんだら", Context::Incomplete),
+        ("YAUnt-SKNnk*", "よまなくていい", Context::Nominalizable),
+        ("YAUnt-SKNntk*", "よまないで", Context::Incomplete),
+        ("YAUnk-SKNn*", "よんじゃう", Context::Nominalizable),
+        ("YAUnk-SKNnt*", "よんじゃった", Context::Nominalizable),
+        ("YAUnk-SKNnk*", "よんじゃいけない", Context::Nominalizable),
+        ("YAUntk-SKNnk*", "よみませんか?", Context::QuestionPredicate),
+        (
+            "KUntk-TNAnk*",
+            "くださいませんか?",
+            Context::QuestionPredicate,
+        ),
+        ("YAU-SKNntk*", "よんで", Context::Incomplete),
+        ("#YAUn-SKN*", "よんでいる", Context::Nominalizable),
+    ] {
+        let translation = translate(stroke, State::default(), true).unwrap();
+        assert_eq!(translation.output.text.as_str(), expected, "{stroke}");
+        assert_eq!(translation.output.context, context, "{stroke}");
+    }
+}
+
 #[cfg(feature = "reverse")]
 #[test]
 fn reverse_lookup_replays_explicit_sokuon_registration() {

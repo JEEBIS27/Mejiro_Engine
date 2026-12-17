@@ -12,7 +12,7 @@ pub struct HonorificCandidate {
     source_classes: &'static [VerbClass],
 }
 
-/// The source predicate and treatment selected by a stroke.
+/// Source predicate and requested treatment for a dictionary lookup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HonorificLookup {
     pub treatment: Honorific,
