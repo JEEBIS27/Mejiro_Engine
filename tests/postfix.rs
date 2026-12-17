@@ -175,7 +175,6 @@ fn treatment_and_nominalization_work_directly_and_as_modifiers() {
         (&["TKAntk-NA*", "-t*"], "はなした"),
         (&["TKAntk-NA*", "-TKNA"], "はなせば"),
         (&["TKAn-NA*", "t-k*"], "はなしていらっしゃる"),
-        (&["TKAn-NA*", "#-k*"], "はなしておる"),
         (&["TKA-NA*", "#t-ntk*"], "おはなしください"),
         (&["SAUt-k*"], "そうなさる"),
         (&["SAU-*", "t-k*", "-k*"], "そうなさいます"),
@@ -187,7 +186,7 @@ fn treatment_and_nominalization_work_directly_and_as_modifiers() {
         (&["#Kt-ntk*"], "おこしください"),
         (&["#t-SKNIk*"], "はいけんする"),
         (&["#TKA-NAk*"], "はなさせていただく"),
-        (&["TKA-NA*", "#-k*", "-t*"], "はなさせていただいた"),
+        (&["#TKA-NAk*", "-t*"], "はなさせていただいた"),
         (&["AUt-SYAk*"], "おっしゃる"),
         (&["It-SKk", "#-tk*"], "おっしゃいませんでした"),
         (&["#AU-SYAtk*"], "おっしゃいませんでした"),
@@ -195,7 +194,6 @@ fn treatment_and_nominalization_work_directly_and_as_modifiers() {
         (&["KAt-Kntk", "I-TNA*", "-k*"], "かかせていただきます"),
         (&["#KA-Kk", "-k*"], "かかせていただきます"),
         (&["#KA-Kk", "-n*"], "かかせていただかない"),
-        (&["KA-K", "#-k*", "-k*"], "かかせていただきます"),
         (&["KA-Kk"], "かきます"),
         (&["t-SKIk"], "いらっしゃる"),
         (&["t-SKNIk"], "ごらんになる"),
@@ -239,7 +237,6 @@ fn lexical_treatments_extend_beyond_the_first_choice_and_keep_copula_state() {
         (&["SI-ST*", "n-*", "t-k*"], "ごぞんじだ"),
         (&["SI-ST*", "n-*", "t-k*", "-k*"], "ごぞんじです"),
         (&["SI-ST*", "n-*", "#t-k*", "-k*"], "ぞんじあげています"),
-        (&["SI-ST*", "n-*", "#-k*", "-k*"], "ぞんじています"),
         (&["K-STI*", "#t-k*", "-t*"], "はいしゃくした"),
         (&["-NI", "t-k*", "-k*"], "にられます"),
         (&["Y-*", "t-k*", "-k*"], "あいされます"),
@@ -281,8 +278,6 @@ fn derived_endings_apply_the_correct_rules_to_each_base() {
         (&["-SKNI*", "ntk-nk*"], "みりゃ"),
         (&["TKAntk-NAnk*"], "はなしゃ"),
         (&["#TKAk-NAn*"], "はなしたさ"),
-        (&["TKAnt-NAt*", "#k-n*"], "はなしたさ"),
-        (&["#TKAnt-NAn*", "#k-n*"], "はなしづらさ"),
     ] {
         let mut session = Session::new();
         session.set_postfix(true);
@@ -504,13 +499,11 @@ fn explicit_adjective_endings_have_matching_inflection_paradigms() {
             ("-STA", "かったら"),
             ("#ntk-t*", "かったら"),
             ("-STIU", "かったり"),
-            ("#-t*", "かったり"),
             ("ntk-nt*", "くなければ"),
             ("#ntk-nt*", "くなきゃ"),
             ("#ntk-nk*", "くなけりゃ"),
             ("nt-k*", "そう"),
             ("#nt-k*", "げ"),
-            ("#k-n*", "さ"),
         ] {
             let mut session = Session::new();
             session.set_postfix(true);
@@ -738,7 +731,7 @@ fn derived_predicates_keep_their_own_inflection_paradigms() {
 fn rewrite_undo_restores_previous_stroke_and_continuity_in_romaji() {
     let mut session = Session::new();
     session.set_postfix(true);
-    input(&mut session, "#-Yn*");
+    input(&mut session, "#-*");
     assert_eq!(
         input(&mut session, "TKA-NA*").output.text.as_str(),
         "hanasu"
@@ -816,5 +809,21 @@ fn lexical_endings_with_restricted_predecessors_do_not_join_indiscriminately() {
             apply(&mut text, input(&mut session, stroke));
         }
         assert_eq!(text, expected);
+    }
+}
+
+#[test]
+fn special_keys_do_not_rewrite_inflected_or_adjectival_text() {
+    for raw in ["#-t*", "#-k*", "#n-n*", "#k-n*"] {
+        for start in ["-SY", "-SKIU", "TKAn-NA*", "TKAnt-NAt*", "#TKAnt-NAn*"] {
+            let mut s = Session::new();
+            s.set_postfix(true);
+            input(&mut s, start);
+            let ev = input(&mut s, raw);
+            assert_eq!(ev.erase_units, 0);
+            assert!(ev.output.text.as_str().is_empty());
+            assert!(!ev.output.operations().is_empty());
+            assert!(s.acknowledged_postfix().is_none());
+        }
     }
 }

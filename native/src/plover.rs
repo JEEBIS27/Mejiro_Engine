@@ -63,9 +63,11 @@ mod tests {
     #[test]
     fn ime_commands_select_optional_system_before_off() {
         for (stroke, expected) in [
-            ("#-Yt*", "}{PLOVER:MEJIRO_IME:on}{"),
+            ("#-t*", "}{PLOVER:MEJIRO_IME:on}{"),
+            ("#n-n*", "}{#Shift_L(Return)}{"),
+            ("#k-n*", "}{#Ctrl_L(Return)}{"),
             (
-                "#-Yk*",
+                "#-k*",
                 "}{PLOVER:MEJIRO_ALTERNATE:Phonetix}{}{PLOVER:MEJIRO_IME:off}{",
             ),
         ] {

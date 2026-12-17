@@ -64,7 +64,7 @@ cc -std=c11 -Wall -Wextra -Werror -I native example.c \
 | `operations` / `operation_count` | キー操作と有効な件数 |
 | `output_context` | 出力の文法分類 |
 | `request` | 下表の要求種別 |
-| `argument` | マクロ操作の枠番号（0〜6） |
+| `argument` | 互換フィールド。常に0 |
 | `dynamic_particle` | 旧版とのABI互換用。両手の固定助詞表では0 |
 
 | `request` | 意味 |
@@ -73,11 +73,9 @@ cc -std=c11 -Wall -Wextra -Werror -I native example.c \
 | 1 | undo |
 | 2 | 繰り返し |
 | 3 | タイピング出力モードの切り替え |
-| 4 | マクロ記録開始／停止 |
-| 5 | 最後に開始したマクロ記録の停止 |
-| 6 | マクロ再生 |
+| 4〜6 | 旧マクロ用の予約値。出力しません |
 
-プレビューは制御要求を実行しません。共通の履歴・マクロ処理にはセッションAPIを使います。
+プレビューは制御要求を実行しません。共通の履歴処理にはセッションAPIを使います。
 
 ## セッションのメモリを用意する
 
@@ -137,10 +135,10 @@ int main(void) {
 | 関数（`mejiro_core_` に続く名前） | 役割 |
 | --- | --- |
 | `session_size` / `session_align` | 必要な領域と整列を照会 |
-| `session_init` | メモリを初期化。再実行するとモード・マクロも初期化 |
+| `session_init` | メモリを初期化。再実行するとモードも初期化 |
 | `session_process` | 確定ストロークを1回処理 |
 | `session_ack` | 最新の非空出力について実際の削除単位を登録 |
-| `session_reset` | 文脈・履歴をリセットし、モード・マクロを保持 |
+| `session_reset` | 文脈・履歴をリセットし、モードを保持 |
 | `session_set_typing_mode` | 切り替え先のモードを1（Romaji）または2（Jis）に設定 |
 
 `mejiro_event.kind` は0＝出力、1＝undo、2＝制御です。
@@ -180,7 +178,7 @@ undoの `translation` は取り消す出力で、再送してはいけません�
 出力バッファには終端NULを含む容量が必要です。返された本文の書式への組み込みと状態の確定はプラグイン側で行います。
 `mejiro_abi_version()` の値は1です。
 
-`mejiro_translate` は制御要求に `-3` を返すため、undoやマクロを処理する関数として使いません。
+`mejiro_translate` は制御要求に `-3` を返すため、undoや繰り返しを処理する関数として使いません。
 Ploverの確定履歴との対応は[組み込みガイド](integration.md#ploverへの接続)を参照してください。
 
 [エンジンの仕様](specification.md) · [Rust API](rust-api.md) · [仕様・使用例](examples.md)
