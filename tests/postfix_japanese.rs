@@ -116,6 +116,33 @@ fn kana_after_direct_and_nested_endings() {
 #[test]
 fn later_modifiers_keep_the_active_word_and_scope() {
     for (strokes, expected) in [
+        ("-t*/-t*", "したった"),
+        ("TKA-NA*/nt-t*/-ntk*/#n-*", "はなしたくて"),
+        ("TKA-NA*/nt-t*/-ntk*/#n-*/-n*", "はなしたくない"),
+        ("TKA-NA*/nt-t*/nt-t*", "はなしたい"),
+        ("TKA-NA*/nt-nt*/nt-nt*", "はなしてほしい"),
+        ("-n*/-n*", "しなくない"),
+        ("-k*/-k*", "します"),
+        ("-t*/-t*/-t*/-STA", "したったら"),
+        ("YAU-SKN*/-t*/-t*", "よんだった"),
+        ("TKA-NA*/-t*/-t*/-U/-k*/-t*", "はなしたのでした"),
+        ("TKA-NA*/-t*/-k*/-n*", "はなしたのではありません"),
+        ("TKA-NA*/-t*/-n*/-n*", "はなしたりはしなくない"),
+        ("TKA-NA*/-n*/-t*/-t*", "はなさなかった"),
+        ("-SY/-t*/-t*", "しかった"),
+        ("-SN/-t*/-t*", "だった"),
+        ("TKA-NA*/nt-t*/n-*/-t*", "はなしたかった"),
+        ("TKA-NA*/nt-t*/-k*/#n-*/-t*", "はなしたかったです"),
+        ("TKA-NA*/ntk-ntk*/-t*/-k*", "はなしましょう"),
+        ("TKA-NA*/t-nt*/t-k*", "はなしてください"),
+        ("TKA-NA*/t-nt*/-k*", "はなしてくれます"),
+        ("TKA-NA*/t-nt*/-k*/nk-nk", "はなしてくれますか"),
+        ("TKA-NA*/t-nt*/-t*", "はなしてくれた"),
+        ("TKA-NA*/t-nt*/-n*/-t*", "はなしてくれなかった"),
+        ("TKA-NA*/t-nt*/ntk-nk*", "はなしてくれませんか?"),
+        ("TKA-NA*/t-k*/-ntk", "はなしてくださいって"),
+        ("TKA-NA*/ntk-ntk*/nt-", "はなそうと"),
+        ("TKA-NA*/nt-t*/TAU-AU*/-t*", "はなしたいとおもった"),
         ("TA-KIA*/k-k*/t-*/-t*", "たすけさせられました"),
         ("K-*/k-k*/t-*/-t*", "こさせられました"),
         ("TKA-NA*/-nk*/n-t*/-n*", "はなしていなかったりはしません"),
@@ -138,8 +165,8 @@ fn later_modifiers_keep_the_active_word_and_scope() {
         ("SK-TN/-k*/-n*/-t*", "わけではありませんでした"),
         ("SK-SN/-k*/-t*", "わけでした"),
         ("-SN/-t*/-STIU/-TKNA/-n*", "だったりしなければ"),
-        ("TKA-NA*/t-k*/-t*/-n*", "はなしてくださいといったりはしない"),
-        ("TKA-NA*/ntk-ntk*/-t*", "はなそうとした"),
+        ("TKA-NA*/t-k*/-t*/-n*", "はなしてください"),
+        ("TKA-NA*/ntk-ntk*/-t*", "はなそう"),
         ("TKA-NA*/t-*/k-*/-n*/-t*", "はなさせられなかった"),
         ("TKA-NA*/k-*/t-*/-k*/-t*", "はなさせられました"),
         ("TKA-NA*/tk-*/t-*/-k*/-t*", "はなせるようにさせました"),
@@ -149,8 +176,8 @@ fn later_modifiers_keep_the_active_word_and_scope() {
         ("TKA-NA*/k-*/k-*/-t*", "はなされた"),
         ("YAU-SKN*/-ntk*/#n-*/-k*/-t*", "よんでました"),
         ("YAU-SKN*/nk-n*/-k*/-t*", "よんじゃいました"),
-        ("YAU-SKN*/nt-ntk*/t-k*/-t*", "よまないでくださいといった"),
-        ("YAU-SKN*/-n*/t-k*/-t*", "よまないでくださいといった"),
+        ("YAU-SKN*/nt-ntk*/t-k*/-t*", "よまないでください"),
+        ("YAU-SKN*/-n*/t-k*/-t*", "よまないでください"),
         ("TKA-NA*/-k*/ntk-*/-U/-n*", "はなしません"),
         ("TKA-NA*/-k*/-t*/-U/-n*", "はなしません"),
     ] {
@@ -284,7 +311,7 @@ fn every_pair_inside_a_later_listing() {
         ("-SY/-t*/-STIU", "しかったり"),
         ("-SN/-n*/-t*/-STIU", "じゃなかったり"),
         ("TKA-NA*/-t*/-n*/-t*/-STIU", "はなしたりはしなかったり"),
-        ("TKA-NA*/t-k*/-t*/-STIU", "はなしてくださいといったり"),
+        ("TKA-NA*/-t*/-t*/-STIU", "はなしたったり"),
         ("TKA-NA*/n-*/#n-n*/-t*/-STIU", "はなしてなかったり"),
         ("TKA-NA*/nt-t*/-n*/-t*/-STIU", "はなしたくなかったり"),
     ] {
@@ -318,21 +345,43 @@ fn overflow_does_not_emit_a_detached_verb_or_lose_the_previous_reading() {
     let rules = RuleStore::default();
     let mut state = State::default();
     let mut pending = None;
-    let mut reading = String::from("はなした");
-    for n in 0..=12 {
-        let stroke = if n == 0 { "TKA-NAt*" } else { "-t*" };
+    // 5 + 18 × 2 kana fit in 128 bytes. One more negative would need 129.
+    let mut reading = String::from("はなさない");
+    for n in 0..=18 {
+        let stroke = if n == 0 { "TKA-NAn*" } else { "-n*" };
         let edit = advance(stroke, state, &rules, pending.as_ref()).unwrap();
         pending = edit.pending;
         state = translate(stroke, state, true).unwrap().next;
         if n != 0 {
-            reading.push_str("りした");
+            reading.insert_str("はなさ".len(), "なく");
         }
         assert_eq!(pending.as_ref().unwrap().text(), reading);
     }
     assert!(matches!(
-        advance("-t*", state, &rules, pending.as_ref()),
+        advance("-n*", state, &rules, pending.as_ref()),
         Err(Error::Capacity)
     ));
-    let conditional = advance("-STA", state, &rules, pending.as_ref()).unwrap();
-    assert_eq!(conditional.pending.unwrap().text(), format!("{reading}ら"));
+    let renyou = advance("ntk-*", state, &rules, pending.as_ref()).unwrap();
+    assert_eq!(
+        renyou.pending.unwrap().text(),
+        format!("{}く", reading.strip_suffix('い').unwrap())
+    );
+}
+
+#[test]
+fn text_only_past_and_listing_endings() {
+    use mejiro_engine::postfix::outer_suru;
+    for (previous, listing, expected) in [
+        ("した", false, "したった"),
+        ("よんだ", false, "よんだった"),
+        ("したり", true, "したりした"),
+        ("したった", false, "したった"),
+        ("しかった", false, "しかった"),
+        ("でした", false, "でした"),
+        ("しました", false, "しました"),
+        ("しなかった", false, "しなかった"),
+    ] {
+        let text = outer_suru::<128>(previous, listing, 6, "た").unwrap();
+        assert_eq!(text.as_str(), expected, "{previous}");
+    }
 }

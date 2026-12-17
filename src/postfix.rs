@@ -66,7 +66,7 @@ enum Head {
     AdjectiveTe,
     Tara(Option<Verb>),
     Link,
-    Volition,
+    Volition(Option<Verb>),
     Request,
     Te,
     VerbTe,
@@ -194,7 +194,7 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
         {
             return Some(Head::Request);
         }
-        (7, "") | (4, "ましょう") => return Some(Head::Volition),
+        (7, "") | (4, "ましょう") => return Some(Head::Volition(verb)),
         (_, "ず" | "ながら" | "ないで") => return Some(Head::Link),
         _ => {}
     }
@@ -457,13 +457,30 @@ pub fn particle_tail<const N: usize>(
     Some(result)
 }
 
-/// Insert a conjugated する outside an already completed past or listing form.
+/// Attach a modifier to a completed past or listing supplied by a text-only host.
+/// Use `advance` when stroke history is available to distinguish homophones.
 pub fn outer_suru<const N: usize>(
     previous: &str,
     listing: bool,
     form: usize,
     suffix: &str,
 ) -> Option<Text<N>> {
+    if !listing {
+        // A text-only caller has no verb metadata. Avoid repeating a past
+        // when the reading could be an adjective, a copula or already polite.
+        let polite = previous.ends_with("ました") || previous.ends_with("でした");
+        let ambiguous = previous.ends_with("かった")
+            || previous.ends_with("だった")
+            || previous.ends_with("たった")
+            || previous.ends_with("たです");
+        if (polite && matches!((form, suffix), (6, "た") | (4, "ます" | "ました")))
+            || (ambiguous && (form, suffix) == (6, "た"))
+        {
+            let mut result = Text::new();
+            result.push(previous).ok()?;
+            return Some(result);
+        }
+    }
     let (text, ..) = chain::past_or_listing(previous, listing, form, suffix)?;
     let mut result = Text::new();
     result.push(text.as_str()).ok()?;

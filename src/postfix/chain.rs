@@ -154,6 +154,21 @@ pub(super) fn past_or_listing(
 ) -> Option<Edit> {
     if !listing {
         match (form, suffix) {
+            (6, "た") => return Some(result(word(&[before, "った"])?, Head::Past(None))),
+            (4, "ます" | "ました") => {
+                let (ending, copula) = if suffix == "ます" {
+                    ("です", Copula::Polite)
+                } else {
+                    ("でした", Copula::PolitePast)
+                };
+                let prefix = word(&[before, "の"])?;
+                return Some((
+                    word(&[prefix.as_str(), ending])?,
+                    Some(Head::Copula(copula)),
+                    prefix.as_str().len(),
+                    false,
+                ));
+            }
             (6, "たら") => return Some(result(word(&[before, "ら"])?, Head::Tara(None))),
             (6, "たり") => return Some(result(word(&[before, "り"])?, Head::Listing)),
             _ => {}
@@ -220,7 +235,10 @@ fn from_te(before: &str, form: usize, suffix: &str) -> Option<Edit> {
 }
 
 fn adjective(before: &str, polite: bool, form: usize, suffix: &str) -> Option<Edit> {
-    let plain = before.strip_suffix("です").unwrap_or(before);
+    let plain = before
+        .strip_suffix("です")
+        .or_else(|| before.strip_suffix('て'))
+        .unwrap_or(before);
     let dictionary = if let Some(stem) = plain.strip_suffix('く') {
         word(&[stem, "い"])?
     } else {
@@ -285,6 +303,17 @@ fn adjective(before: &str, polite: bool, form: usize, suffix: &str) -> Option<Ed
             (1, "ず") => return Some(result(word(&[stem, "て"])?, Head::AdjectiveTe)),
             (4, "ながら") => return Some(result(word(&[stem, "ても"])?, Head::Link)),
             (5, "")
+            | (4, "たい")
+            | (
+                6,
+                "てしまう"
+                | "てしまった"
+                | "てしまいます"
+                | "てしまいました"
+                | "てしまって"
+                | "ちゃう"
+                | "ちゃった",
+            )
             | (2 | 3 | 9, _)
             | (4, "なさい" | "やすい" | "にくい")
             | (0, "ないでください") => {
@@ -299,12 +328,18 @@ fn adjective(before: &str, polite: bool, form: usize, suffix: &str) -> Option<Ed
             (7, "") | (4, "ましょう" | "ませんか?") | (1, "ず") | (0, "ないで" | "なくていい")
         )
     {
-        return linked(
-            word(&[plain, "と"])?.as_str(),
-            as_verb("おもう", VerbClass::GodanW)?,
-            form,
-            suffix,
-        );
+        // Desideratives and permission have no independent verb to
+        // inflect. Keep the current adjective and its register available.
+        return Some(result(
+            word(&[before])?,
+            if before.ends_with('て') {
+                Head::AdjectiveTe
+            } else if polite {
+                Head::PoliteAdjective
+            } else {
+                Head::Adjective
+            },
+        ));
     }
     match (form, suffix) {
         (6, "ていい" | "てほしい") => Some(result(word(&[stem, suffix])?, Head::Adjective)),
@@ -345,17 +380,6 @@ fn adjective(before: &str, polite: bool, form: usize, suffix: &str) -> Option<Ed
             let text = word(&[plain, "で", full.strip_prefix('て')?])?;
             Some((text, head(None, form, full, text), 0, false))
         }
-        (4, "たい")
-        | (
-            6,
-            "てしまう"
-            | "てしまった"
-            | "てしまいます"
-            | "てしまいました"
-            | "てしまって"
-            | "ちゃう"
-            | "ちゃった",
-        ) => linked(stem, as_verb("なる", VerbClass::GodanR)?, form, suffix),
         _ => suru(stem, form, suffix),
     }
 }
@@ -365,7 +389,6 @@ fn adjective(before: &str, polite: bool, form: usize, suffix: &str) -> Option<Ed
 fn polite_past(past: &str, form: usize, suffix: &str) -> Option<Edit> {
     let (form, suffix) = match (form, suffix) {
         (0, "ない") => (4, "ません"),
-        (6, "た") => (4, "ました"),
         (6, "ている") => (6, "ています"),
         (6, "てる") => (6, "てます"),
         _ => (form, suffix),
@@ -406,7 +429,7 @@ fn courteous(
         let next = match end {
             "ましたら" | "ませんでしたら" => Head::Tara(None),
             "ましたり" | "ませんでしたり" => Head::Listing,
-            "ましょう" => Head::Volition,
+            "ましょう" => Head::Volition(verb),
             "まし" => Head::Polite(Continuative, verb),
             "ますれば" => Head::Conditional(verb),
             "まして" | "ませんで" => Head::PoliteLink(p, verb?),
@@ -583,16 +606,6 @@ fn copular(before: &str, copula: Copula, form: usize, suffix: &str) -> Option<Ed
             form,
             suffix,
         ),
-        (
-            6,
-            "てしまう"
-            | "てしまった"
-            | "てしまいます"
-            | "てしまいました"
-            | "てしまって"
-            | "ちゃう"
-            | "ちゃった",
-        ) => linked("に", as_verb("なる", VerbClass::GodanR)?, form, suffix),
         _ => suru("に", form, suffix),
     }
 }
@@ -703,14 +716,16 @@ impl Pending {
                     | Head::AdjectiveTe
                     | Head::Listing
                     | Head::Link
-                    | Head::Volition
-                    | Head::Request
                     | Head::Renyou(_)
+                    | Head::Request
             )
         {
             return unchanged();
         }
         match self.head {
+            // A second past contracts only after verbal た/だ. Negatives,
+            // adjectives and an already contracted past carry no base verb.
+            Head::Past(None) if (form, suffix) == (6, "た") => unchanged(),
             Head::Past(v) => {
                 let past = before.strip_suffix("です").unwrap_or(before);
                 if (form, suffix) == (6, "たら") {
@@ -767,39 +782,58 @@ impl Pending {
                 conjugate(v, form, suffix)
             }
             Head::Te | Head::Link => suru(before, form, suffix),
-            Head::AdjectiveTe => adjective(before.strip_suffix('て')?, false, form, suffix),
+            Head::AdjectiveTe | Head::Adjective => adjective(before, false, form, suffix),
             Head::PoliteAdjective => adjective(before, true, form, suffix),
-            Head::Adjective => adjective(before, false, form, suffix),
+            Head::Polite(PoliteForm::Past | PoliteForm::NegativePast, _)
+            | Head::Copula(Copula::PolitePast | Copula::PoliteNegativePast)
+                if matches!((form, suffix), (6, "た") | (4, "ます" | "ました")) =>
+            {
+                unchanged()
+            }
+            Head::Copula(Copula::PlainPast | Copula::NegativePast)
+                if (form, suffix) == (6, "た") =>
+            {
+                unchanged()
+            }
             Head::Copula(c) => copular(before, c, form, suffix),
             Head::Polite(p, verb) => courteous(before, p, verb, form, suffix),
             Head::PoliteLink(p, verb) => {
                 let base = verb.inflect(4, p.ending())?;
                 courteous(base.as_str(), p, Some(verb), form, suffix)
             }
-            Head::Request => {
-                let link = word(&[before.trim_end_matches(['?', '？']), "と"])?;
-                linked(
-                    link.as_str(),
-                    as_verb("いう", VerbClass::GodanW)?,
+            // くれ can also be the continuative of くれる. Inflect
+            // that same auxiliary without inventing a reporting verb.
+            Head::Request if before.ends_with("くれ") => match (form, suffix) {
+                (6, "てください") => Some(result(
+                    word(&[before.strip_suffix("くれ")?, "ください"])?,
+                    Head::Request,
+                )),
+                (2 | 3 | 7 | 9, _)
+                | (4, "" | "なさい" | "やすい" | "にくい" | "たい" | "ましょう" | "ながら")
+                | (6, "てくれ")
+                | (0, "ないでください") => unchanged(),
+                _ => conjugate(
+                    as_verb(word(&[before, "る"])?.as_str(), VerbClass::Kureru)?,
                     form,
                     suffix,
-                )
-            }
-            Head::Volition => {
-                if before.ends_with("ましょう") {
-                    if (form, suffix) == (4, "ます") {
-                        return unchanged();
-                    }
-                    let link = word(&[before, "と"])?;
-                    return linked(
-                        link.as_str(),
-                        as_verb("いう", VerbClass::GodanW)?,
-                        form,
-                        suffix,
-                    );
+                ),
+            },
+            Head::Request => {
+                if (form, suffix) == (4, "ます")
+                    && let Some(stem) = before.strip_suffix("だろう")
+                {
+                    return Some(result(word(&[stem, "でしょう"])?, Head::Request));
                 }
-                let link = word(&[before, "と"])?;
-                suru(link.as_str(), form, suffix)
+                unchanged()
+            }
+            Head::Volition(verb) => {
+                if matches!((form, suffix), (4, "ます" | "ましょう"))
+                    && !before.ends_with("ましょう")
+                    && let Some(v) = verb
+                {
+                    return conjugate(v, 4, "ましょう");
+                }
+                unchanged()
             }
             Head::ProgressiveTe => {
                 let bare = before
