@@ -37,7 +37,7 @@ Ploverではプラグインをインストールし、キーボードでは対�
 
 [ドキュメント一覧](docs/README.md)から目的別に読めます。
 
-- [エンジンの仕様](docs/specification.md)：入力形式、変換、状態、取り消し、マクロ。
+- [エンジンの仕様](docs/specification.md)：入力形式、変換、状態、取り消し、繰り返し。
 - [Rust APIの使い方](docs/rust-api.md)：最小コードからセッションの扱いまで。
 - [C APIの使い方](docs/c-api.md)：ライブラリの呼び出し、メモリ、戻り値。
 - [ひらがなから逆引き](docs/reverse-lookup.md)：ストローク候補と文法情報の使い方。

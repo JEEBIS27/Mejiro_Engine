@@ -454,7 +454,7 @@ fn undo_restores_vowel_and_pending_tsu() {
     input(&mut s, "-U");
     assert_eq!(s.state(), before);
     s.set_typing_mode(Mode::Romaji).unwrap();
-    input(&mut s, "#-Yn*");
+    input(&mut s, "#-*");
     assert_eq!(input(&mut s, "KAtk-").output.text.as_str(), "ka");
     assert!(s.state().pending_sokuon());
     assert_eq!(input(&mut s, "KA-").output.text.as_str(), "kka");
@@ -466,7 +466,7 @@ fn undo_restores_vowel_and_pending_tsu() {
 fn undo_does_not_revert_user_mode_selection() {
     let mut s = Session::<20>::new();
     input(&mut s, "KA-");
-    input(&mut s, "#-Yn*");
+    input(&mut s, "#-*");
     input(&mut s, "-U");
     assert_eq!(s.state().mode, Mode::Romaji);
 }
@@ -501,62 +501,16 @@ fn ring_history_wraps_and_zero_depth_is_valid() {
     assert_eq!(s.history_len(), 0);
 }
 #[test]
-fn macro_record_replay_and_recording_order() {
-    let mut s = Session::<20>::new();
-    input(&mut s, "#n*");
-    input(&mut s, "n-*");
-    input(&mut s, "k-k");
-    input(&mut s, "#-*");
-    assert_eq!(s.recorded(0).unwrap().text.as_str(), "しているのが");
-    assert_eq!(input(&mut s, "#n-U*").output.text.as_str(), "しているのが");
-    assert_eq!(input(&mut s, "k-k").output.text.as_str(), "のが");
-    input(&mut s, "#n*");
-    input(&mut s, "#t*");
-    input(&mut s, "KA-");
-    input(&mut s, "#-*");
-    assert_eq!(s.recording(0), Some(true));
-    assert_eq!(s.recording(1), Some(false));
-    input(&mut s, "KI-");
-    assert_eq!(s.recorded(0).unwrap().text.as_str(), "かき");
-    assert_eq!(s.recorded(1).unwrap().text.as_str(), "か");
-    input(&mut s, "#n-*");
-    assert_eq!(s.recording(0), Some(false));
-}
-#[test]
-fn macro_records_rendered_text_without_reconversion() {
-    for (mode, expected) in [(Mode::Romaji, "shiteirunoga,"), (Mode::Jis, "dwe.kt@<")] {
+fn repeat_preserves_rendered_output_across_mode_changes() {
+    for (mode, expected) in [(Mode::Romaji, "noga,"), (Mode::Jis, "kt@<")] {
         let mut s = Session::<20>::new();
         s.set_typing_mode(mode).unwrap();
-        input(&mut s, "#-Yn*");
-        input(&mut s, "#n*");
-        input(&mut s, "n-*");
-        input(&mut s, "#k-k");
         input(&mut s, "#-*");
-        assert_eq!(s.recorded(0).unwrap().text.as_str(), expected);
-        let saved = *s.recorded(0).unwrap();
-        assert_eq!(input(&mut s, "#n-U*").output.text, saved.text);
-    }
-}
-#[test]
-fn recorder_overflow_is_atomic() {
-    let mut s = Session::<20>::new();
-    input(&mut s, "#n*");
-    loop {
-        let before = s.state();
-        let saved = *s.recorded(0).unwrap();
-        let history = s.history_len();
-        match s.process("n-*") {
-            Ok(e) => {
-                s.acknowledge(e.ticket.unwrap(), 4).unwrap();
-            }
-            Err(Error::Capacity) => {
-                assert_eq!(s.state(), before);
-                assert_eq!(*s.recorded(0).unwrap(), saved);
-                assert_eq!(s.history_len(), history);
-                break;
-            }
-            other => panic!("{other:?}"),
-        }
+        input(&mut s, "n-*");
+        let saved = input(&mut s, "#k-k").output;
+        assert_eq!(saved.text.as_str(), expected);
+        input(&mut s, "#-*");
+        assert_eq!(input(&mut s, "#").output, saved);
     }
 }
 #[test]
@@ -612,7 +566,7 @@ fn key_operations_and_text_are_distinct() -> Result<()> {
 #[test]
 fn sokuon_flushes_before_key_operations_and_can_be_undone() {
     let mut s = Session::<20>::new();
-    input(&mut s, "#-Yn*");
+    input(&mut s, "#-*");
     input(&mut s, "KAtk-");
     let e = input(&mut s, "-n");
     assert_eq!(e.output.text.as_str(), "ltsu");
@@ -663,19 +617,6 @@ fn empty_stn_output_preserves_committed_context() {
     assert_eq!(t.output.text.as_str(), "");
     assert!(!t.next.pending_sokuon());
     assert_eq!(t.next.context, Context::Nominalizable);
-}
-#[test]
-fn multi_recorder_overflow_does_not_partially_record() {
-    let mut s = Session::<20>::new();
-    input(&mut s, "#n*");
-    for _ in 0..42 {
-        input(&mut s, "n-*");
-    }
-    input(&mut s, "#t*");
-    let state = s.state();
-    assert_eq!(s.process("n-*").unwrap_err(), Error::Capacity);
-    assert_eq!(s.state(), state);
-    assert!(s.recorded(1).unwrap().is_empty());
 }
 #[test]
 fn c_interface_matches_rust_and_rejects_invalid_states() {
@@ -766,10 +707,14 @@ fn c_runtime_uses_common_history_without_allocator() {
 }
 
 #[test]
-fn ime_off_follows_optional_system_selection() {
+fn special_chords_take_priority_over_postfix_edits() {
     for (stroke, keys) in [
-        ("#-Yt*", &[Key::ImeOn][..]),
-        ("#-Yk*", &[Key::SelectAlternateSystem, Key::ImeOff][..]),
+        ("#n-n*", &[Key::ShiftReturn][..]),
+        ("#nn*", &[Key::ShiftReturn][..]),
+        ("#k-n*", &[Key::CtrlReturn][..]),
+        ("#kn*", &[Key::CtrlReturn][..]),
+        ("#-t*", &[Key::ImeOn][..]),
+        ("#-k*", &[Key::SelectAlternateSystem, Key::ImeOff][..]),
     ] {
         let expected: Vec<_> = keys
             .iter()
@@ -783,6 +728,13 @@ fn ime_off_follows_optional_system_selection() {
         assert_eq!(translation.output.operations(), expected);
         let mut session = Session::<20>::new();
         assert_eq!(input(&mut session, stroke).output.operations(), expected);
+        session.set_postfix(true);
+        input(&mut session, "I-K");
+        let event = input(&mut session, stroke);
+        assert_eq!(event.erase_units, 0, "{stroke}");
+        assert!(event.output.text.as_str().is_empty(), "{stroke}");
+        assert_eq!(event.output.operations(), expected, "{stroke}");
+        assert!(session.acknowledged_postfix().is_none(), "{stroke}");
     }
 }
 
@@ -850,12 +802,11 @@ fn eager_romaji_sokuon_is_per_stroke_and_opt_in() {
     let mut s = Session::<20>::new();
     assert_eq!(s.process("KAtk-").unwrap().output.text.as_str(), "かっ");
     s.set_typing_mode(Mode::Romaji).unwrap();
-    s.process("#-Yn*").unwrap();
+    s.process("#-*").unwrap();
     assert_eq!(s.process("KAtk-").unwrap().output.text.as_str(), "ka");
     assert_eq!(s.process("TA-").unwrap().output.text.as_str(), "tta");
 
     s.set_eager_romaji_sokuon(true);
-    s.process("#n-*").unwrap();
     let preview = s.preview("KAtk-", true).unwrap();
     assert_eq!(preview.output.text.as_str(), "kaltsu");
     assert!(!preview.next.pending_sokuon());
@@ -865,8 +816,7 @@ fn eager_romaji_sokuon_is_per_stroke_and_opt_in() {
     assert_eq!(s.process("-U").unwrap().erase_units, 2);
     assert!(!s.state().pending_sokuon());
     assert_eq!(s.process("TA-").unwrap().output.text.as_str(), "ta");
-    s.process("#-*").unwrap();
-    assert_eq!(s.process("#n-U*").unwrap().output.text.as_str(), "kaltsuta");
+    assert_eq!(s.process("#-").unwrap().output.text.as_str(), "ta");
     s.reset();
     assert_eq!(s.process("KAtk-").unwrap().output.text.as_str(), "kaltsu");
     assert_eq!(
@@ -874,4 +824,43 @@ fn eager_romaji_sokuon_is_per_stroke_and_opt_in() {
         "maltsu"
     );
     assert_eq!(s.process("STNtk-").unwrap().output.text.as_str(), "ltsu");
+}
+
+#[test]
+fn only_five_hash_star_thumb_chords_are_commands() {
+    let keys = ["", "n", "t", "k", "tk", "nt", "nk", "ntk"];
+    for left in keys {
+        for right in keys {
+            let raw = format!("#{left}-{right}*");
+            let t = translate(&raw, State::default(), true).unwrap();
+            let ordinary = format!("{left}-{right}*");
+            let verb = translate(&ordinary, State::default(), true).unwrap();
+            assert_eq!(verb.request, Request::Output, "{ordinary}");
+            assert!(verb.output.operations().is_empty(), "{ordinary}");
+            match raw.as_str() {
+                "#-*" => assert_eq!(t.request, Request::ToggleTyping),
+                "#-t*" | "#-k*" | "#n-n*" | "#k-n*" => {
+                    assert!(!t.output.operations().is_empty(), "{raw}");
+                    assert_eq!(preview(&raw, State::default()).output, verb.output, "{raw}");
+                }
+                _ => {
+                    assert_eq!(t.request, Request::Output, "{raw}");
+                    assert_eq!(t.output, verb.output, "{raw}");
+                }
+            }
+            let stem = format!("TKA{left}-NA{right}*");
+            let with_hash = translate(&format!("#{stem}"), State::default(), true).unwrap();
+            assert_eq!(with_hash.request, Request::Output);
+            assert_eq!(
+                with_hash.output,
+                translate(&stem, State::default(), true).unwrap().output,
+                "{stem}"
+            );
+        }
+    }
+    for raw in ["#-Yn*", "#-Yt*", "#-Yk*", "#n-Yn*", "#-Ynk*"] {
+        let t = translate(raw, State::default(), true).unwrap();
+        assert_eq!(t.request, Request::Output, "{raw}");
+        assert!(t.output.operations().is_empty(), "{raw}");
+    }
 }

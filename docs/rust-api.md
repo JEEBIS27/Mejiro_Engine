@@ -37,13 +37,13 @@ fn main() -> mejiro_engine::Result<()> {
 
 `translate(stroke, state, include_commands)` はプレビューです。引数の状態を変更せず、`Translation` を返します。
 確定した入力に対してのみ `next` を次の入力の状態として採用します。
-`include_commands = false` は、コマンド辞書を別に扱う辞書検索向けです。undo・マクロなどの制御要求は、このフラグにかかわらず `request` に分類されます。
+`include_commands = false` は、コマンド辞書を別に扱う辞書検索向けです。undo・繰り返しなどの制御要求は、このフラグにかかわらず `request` に分類されます。
 
 | `Translation` のフィールド | 内容 |
 | --- | --- |
 | `output` | 文字列・キー操作・出力の文法分類 |
 | `next` | 入力を確定した後の状態 |
-| `request` | 通常出力、undo、繰り返し、モード変更、マクロ操作の要求 |
+| `request` | 通常出力、undo、繰り返し、モード変更の要求 |
 | `dynamic_particle` | 互換フィールド。固定助詞表では `false` |
 
 `request` が `Output` 以外の場合は、接続層で要求を処理します。
@@ -137,7 +137,7 @@ use mejiro_engine::{Mode, Session};
 fn main() -> mejiro_engine::Result<()> {
     let mut session = Session::<20>::new();
     session.set_typing_mode(Mode::Romaji)?;
-    session.process("#-Yn*")?;
+    session.process("#-*")?;
     assert_eq!(session.state().mode, Mode::Romaji);
     assert_eq!(session.process("KA-")?.output.text.as_str(), "ka");
     Ok(())
@@ -154,15 +154,13 @@ fn main() -> mejiro_engine::Result<()> {
 | `session.state()` | 現在の文法・母音・モード・促音を取得 |
 | `state.last_vowel()` / `state.pending_sokuon()` | 母音と促音の状態を取得 |
 | `session.history_len()` | 保持している履歴件数を取得 |
-| `session.process_override(text)` | 接続先の辞書で得た文字列を出力モード変換し、履歴・記録に含める |
-| `session.recording(index)` | 指定したマクロ枠が記録中かを取得 |
-| `session.recorded(index)` | 記録済みの文字・キー操作を参照 |
-| `session.reset()` | 文脈と履歴をリセット。モードとマクロは保持 |
+| `session.process_override(text)` | 接続先の辞書で得た文字列を出力モード変換し、履歴に含める |
+| `session.reset()` | 文脈と履歴をリセット。モードは保持 |
 
 `-U` は履歴がある場合は登録済みの削除単位を返し、履歴が空の場合は2文字分の削除を返します。接続先で `EventKind::Undo` の `erase_units` を実際の削除操作へ変換してください。
 
 `process_override` は文字列を受け取り、Ploverの書式命令は解釈しません。
 出力の文法分類を `Unknown` として扱います。undoで置換前の文法状態に戻れます。
-マクロ枠の番号は `n, t, k, nt, nk, tk, ntk` の順に0〜6です。
+旧マクロAPIの互換動作は[接続先向けの互換性情報](recording.md)を参照してください。
 
 [容量・エラーの仕様](specification.md#容量とエラー) · [仕様・使用例](examples.md) · [C API](c-api.md)

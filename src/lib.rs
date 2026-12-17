@@ -1,6 +1,6 @@
 //! Deterministic Mejiro rules, independent of keyboard firmware and Plover.
 //! `translate` is a side-effect-free preview. `Session` commits inputs and owns
-//! bounded history, repeat, recording, and all linguistic/typing state.
+//! bounded history, repeat, and all linguistic/typing state.
 #![no_std]
 
 #[cfg(feature = "reverse")]
@@ -14,6 +14,7 @@ pub mod ffi;
 pub mod ime;
 pub mod postfix;
 mod tables;
+/// Legacy name for the nonempty thumb combinations used by existing hosts.
 pub const MACRO_KEYS: &[&str] = &["n", "t", "k", "nt", "nk", "tk", "ntk"];
 mod recording;
 mod render;

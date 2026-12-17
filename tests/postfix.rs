@@ -536,7 +536,7 @@ fn derived_predicates_keep_their_own_inflection_paradigms() {
 fn rewrite_undo_restores_previous_stroke_and_continuity_in_romaji() {
     let mut session = Session::new();
     session.set_postfix(true);
-    input(&mut session, "#-Yn*");
+    input(&mut session, "#-*");
     assert_eq!(
         input(&mut session, "TKA-NA*").output.text.as_str(),
         "hanasu"

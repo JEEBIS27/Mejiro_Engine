@@ -35,7 +35,8 @@ vowels = ("A", "I", "U", "IA", "AU", "YA", "YU", "YAU", "Y", "YI",
 particles = ("", "n", "t", "k", "tk", "nt", "nk", "ntk")
 fixed = ["KA-", "STKNIUntk-", "TNYIUntk-", "TNYIAUntk-", "k-k",
          "ntk-", "#", "#-", "-U", "#-n", "#n*", "#-*", "#n",
-         "#-t", "#-k", "-KNA", "invalid"]
+         "#-t", "#-k", "#-t*", "#-k*", "#n-n*", "#k-n*", "#*", "#nn*", "#kn*",
+         "-KNA", "invalid"]
 strokes = fixed + [
     rng.choice(consonants) + rng.choice(vowels) + rng.choice(particles) + "-"
     + rng.choice(consonants) + rng.choice(vowels) + rng.choice(particles)

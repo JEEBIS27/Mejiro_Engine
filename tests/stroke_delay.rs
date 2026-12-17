@@ -76,11 +76,11 @@ fn controls_preserve_order_and_invalid_changes_are_atomic() {
     assert_eq!(delay.pending().collect::<Vec<_>>(), ["KA-"]);
     assert_eq!(
         delay
-            .accept("#-Yn*", session.state(), translate)
+            .accept("#-*", session.state(), translate)
             .unwrap()
             .iter()
             .collect::<Vec<_>>(),
-        ["KA-", "#-Yn*"]
+        ["KA-", "#-*"]
     );
     delay.accept("SI-", session.state(), translate).unwrap();
     delay.set_depth(0).unwrap();
