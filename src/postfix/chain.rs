@@ -155,20 +155,9 @@ pub(super) fn past_or_listing(
     if !listing {
         match (form, suffix) {
             (6, "た") => return Some(result(word(&[before, "った"])?, Head::Past(None))),
-            (4, "ます" | "ました") => {
-                let (ending, copula) = if suffix == "ます" {
-                    ("です", Copula::Polite)
-                } else {
-                    ("でした", Copula::PolitePast)
-                };
-                let prefix = word(&[before, "の"])?;
-                return Some((
-                    word(&[prefix.as_str(), ending])?,
-                    Some(Head::Copula(copula)),
-                    prefix.as_str().len(),
-                    false,
-                ));
-            }
+            // A text-only caller cannot recover the ます stem from た/だ.
+            // The typed predicate handles polite forms before reaching here.
+            (4, "ます" | "ました") => return None,
             (6, "たら") => return Some(result(word(&[before, "ら"])?, Head::Tara(None))),
             (6, "たり") => return Some(result(word(&[before, "り"])?, Head::Listing)),
             _ => {}
@@ -726,6 +715,17 @@ impl Pending {
             // A second past contracts only after verbal た/だ. Negatives,
             // adjectives and an already contracted past carry no base verb.
             Head::Past(None) if (form, suffix) == (6, "た") => unchanged(),
+            Head::Past(Some(verb)) if matches!((form, suffix), (4, "ます" | "ました")) => {
+                conjugate(verb, 4, "ました")
+            }
+            Head::Past(None) if matches!((form, suffix), (4, "ます" | "ました")) => {
+                // Adjectival pasts (including 〜なかった) take です.
+                // A colloquial contraction such as したった has no ます stem.
+                if before.ends_with("かった") {
+                    return Some(result(word(&[before, "です"])?, self.head));
+                }
+                unchanged()
+            }
             Head::Past(v) => {
                 let past = before.strip_suffix("です").unwrap_or(before);
                 if (form, suffix) == (6, "たら") {
@@ -794,6 +794,15 @@ impl Pending {
                 if (form, suffix) == (6, "た") =>
             {
                 unchanged()
+            }
+            Head::Copula(c @ (Copula::PlainPast | Copula::NegativePast))
+                if matches!((form, suffix), (4, "ます" | "ました")) =>
+            {
+                let polite = c.inflect(4, "ます")?;
+                Some(result(
+                    word(&[polite])?,
+                    Head::Copula(Copula::from_ending(polite)?),
+                ))
             }
             Head::Copula(c) => copular(before, c, form, suffix),
             Head::Polite(p, verb) => courteous(before, p, verb, form, suffix),
