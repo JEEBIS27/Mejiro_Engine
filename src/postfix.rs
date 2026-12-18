@@ -6,6 +6,11 @@ use crate::{
 };
 
 mod chain;
+mod copula;
+mod grammar;
+use chain::sentence::{Directive, Frame, Inner, Proposal};
+use copula::Copula;
+use grammar::Predicate;
 
 type Word = Text<128>;
 
@@ -52,14 +57,6 @@ impl Modal {
             Self::Exemption => (0, "なくていい"),
         }
     }
-}
-
-#[derive(Clone, Copy, Debug)]
-enum Prediction {
-    Copula,
-    Verb(Verb),
-    Adjective,
-    Past,
 }
 
 impl Verb {
@@ -109,13 +106,11 @@ enum Head {
     AdjectiveTe(Option<Progression>),
     Tara(Option<Verb>),
     Link,
-    Volition(Option<Verb>),
-    Request,
-    Invitation,
-    AdjectiveConfirmation,
+    Proposal(Verb, Proposal),
+    Frame(Frame, Inner),
+    Closed,
     Modal(Verb, Modal),
-    Directive(Verb),
-    Prediction(Prediction),
+    Directive(Option<Verb>, Directive),
     NegativeIf(Progression),
     Te,
     VerbTe(Verb),
@@ -200,92 +195,12 @@ pub(crate) fn adjectival_ending(suffix: &str) -> bool {
         )
 }
 
-fn inflected_base(
-    verb: Option<Verb>,
-    form: usize,
-    suffix: &str,
-    text: &str,
-    progress: Progression,
-) -> Option<Verb> {
-    use VerbClass::*;
-    match (form, suffix) {
-        (6, "た" | "て") | (0, "ない") => verb,
-        (2, "せた" | "せて" | "せない")
-        | (3, "れた" | "れて" | "れない")
-        | (9, "た" | "て" | "ない")
-        | (6, "ていた" | "てた" | "ていない" | "てない") => {
-            let stem = text
-                .strip_suffix("ない")
-                .or_else(|| text.strip_suffix(['た', 'て']))?;
-            let lemma = word(&[stem, "る"])?;
-            let class = if Conjugation::for_lemma(IchidanUpper, lemma.as_str()).is_some() {
-                IchidanUpper
-            } else {
-                IchidanLower
-            };
-            Some(Verb {
-                lemma,
-                class,
-                layer: match form {
-                    2 => Layer::Causative,
-                    3 => Layer::Passive(verb?.class),
-                    9 => Layer::Potential,
-                    _ => Layer::Progressive(progress),
-                },
-            })
-        }
-        (6, "てしまった" | "ちゃった" | "てしまって") => Some(Verb {
-            lemma: word(&[text.strip_suffix(['た', 'て'])?.strip_suffix('っ')?, "う"])?,
-            class: GodanW,
-            layer: Layer::Completion,
-        }),
-        _ => None,
-    }
-}
-
 fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Head> {
     use VerbClass::*;
-    let inherited = verb.and_then(Verb::progression);
-    let progress = inherited.unwrap_or(if verb.is_some() {
-        Progression::Contractible
-    } else {
-        Progression::Full
-    });
-    if let Some(polite) = crate::conjugation::PoliteForm::from_suffix(suffix) {
-        let base = match (form, suffix) {
-            (3 | 9, _) | (6, "てます" | "てました" | "てません") => Some(Verb {
-                layer: match form {
-                    3 => Layer::Passive(verb?.class),
-                    9 => Layer::Potential,
-                    _ => Layer::Progressive(progress),
-                },
-                class: if form == 9 && text.as_str().strip_suffix(polite.ending())?.ends_with('き')
-                {
-                    IchidanUpper
-                } else {
-                    IchidanLower
-                },
-                lemma: word(&[text.as_str().strip_suffix(polite.ending())?, "る"])?,
-            }),
-            (6, "ています" | "ていました" | "ていません") => Some(Verb {
-                layer: Layer::Progressive(progress),
-                class: VerbClass::IchidanUpper,
-                lemma: word(&[text.as_str().strip_suffix(polite.ending())?, "る"])?,
-            }),
-            (6, "てしまいます" | "てしまいました") => Some(Verb {
-                layer: Layer::Completion,
-                class: VerbClass::GodanW,
-                lemma: word(&[
-                    text.as_str()
-                        .strip_suffix(polite.ending())?
-                        .strip_suffix('い')?,
-                    "う",
-                ])?,
-            }),
-            _ => verb,
-        };
-        return Some(Head::Polite(polite, base));
+    if let Some(predicate) = Predicate::parse(form, suffix) {
+        return predicate.emitted_head(verb, text.as_str());
     }
+    let inherited = verb.and_then(Verb::progression);
     if let Some(v) = verb {
         let modal = match (form, suffix) {
             (4, "たい") => Some(Modal::Want),
@@ -297,20 +212,20 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
         if let Some(modal) = modal {
             return Some(Head::Modal(v, modal));
         }
-        if (form, suffix) == (4, "ませんか?") && v.class != Kureru {
-            return Some(Head::Invitation);
+        if let Some(proposal) = Proposal::parse(form, suffix) {
+            return Some(if suffix == "ませんか?" && v.class == Kureru {
+                Head::Closed
+            } else {
+                Head::Proposal(v, proposal)
+            });
         }
     }
     match (form, suffix) {
         (6, "たら") => return Some(Head::Tara(verb)),
-        (_, "てください" | "てくれ" | "なさい") if verb.is_some() => {
-            return Some(Head::Directive(verb?));
-        }
-        (_, "てください" | "てくれ" | "ないでください" | "なさい" | "ませんか?") =>
-        {
-            return Some(Head::Request);
-        }
-        (7, "") | (4, "ましょう") => return Some(Head::Volition(verb)),
+        (_, "てください" | "てくれ") => return Some(Directive::request(verb, suffix)),
+        (_, "ないでください") => return Some(Head::Directive(None, Directive::Please)),
+        (_, "なさい") => return Some(Head::Directive(verb, Directive::Command)),
+        (_, "ませんか?") => return Some(Head::Closed),
         (_, "ず" | "ながら" | "ないで") => return Some(Head::Link),
         _ => {}
     }
@@ -330,62 +245,26 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
         return Some(Head::Listing);
     }
     if adjectival_ending(suffix) {
-        return Some(
-            inflected_base(verb, form, suffix, text.as_str(), progress)
-                .map_or(Head::Adjective(None), Head::Negative),
-        );
+        return Some(Head::Adjective(None));
     }
-    if suffix.ends_with('た') && text.as_str().ends_with(['た', 'だ']) {
-        // Keep the verb behind た so that た + ら + ない works the same
-        // whether the auxiliary and its past were entered together or apart.
-        let base = inflected_base(verb, form, suffix, text.as_str(), progress);
-        let aspect = match suffix {
-            "ていた" | "てた" | "ていなかった" | "てなかった" => Some(progress),
-            "た" | "なかった" => inherited,
-            _ => None,
-        };
-        return Some(Head::Past(base, aspect));
+    if suffix.ends_with('た') {
+        return Some(Head::Past(None, None));
     }
     if let Some((class, lemma)) = derived_verb(form, suffix, text.as_str()) {
         return Some(Head::Verb(Verb {
-            layer: match (form, suffix) {
-                (2, _) => Layer::Causative,
-                (9, _) => Layer::Potential,
-                (6, "ている" | "てる") => Layer::Progressive(progress),
-                (6, "てしまう" | "ちゃう") => Layer::Completion,
-                _ => Layer::Lexical,
-            },
+            layer: Layer::Lexical,
             class,
             lemma: word(&lemma)?,
         }));
     }
-    if (form, suffix) == (4, "") && inherited.is_some() && text.as_str().ends_with(['て', 'で']) {
-        return Some(Head::VerbTe(verb?));
+    if (form, suffix) == (4, "") {
+        return if inherited.is_some() && text.as_str().ends_with(['て', 'で']) {
+            Some(Head::VerbTe(verb?))
+        } else {
+            Some(Head::Renyou(verb))
+        };
     }
-    if matches!((form, suffix), (6, "ていて" | "てて"))
-        || (form, suffix) == (6, "て") && inherited.is_some()
-    {
-        return Some(Head::ProgressiveTe(progress));
-    }
-    if suffix.ends_with('て') {
-        // A request following て must negate the verb that supplied て,
-        // including auxiliaries already incorporated into the first stroke.
-        let source = inflected_base(verb, form, suffix, text.as_str(), progress);
-        return Some(source.map_or(Head::Te, Head::VerbTe));
-    }
-    match (form, suffix) {
-        (4, "") => Some(Head::Renyou(verb)),
-        (5, "") => verb.map(Head::Verb),
-        (3, "れる") => Some(Head::Passive {
-            original: verb?,
-            derived: Verb {
-                layer: Layer::Passive(verb?.class),
-                class: IchidanLower,
-                lemma: text,
-            },
-        }),
-        _ => None,
-    }
+    suffix.ends_with('て').then_some(Head::Te)
 }
 
 /// A trailing grammatical unit known to be contiguous with the cursor.
@@ -442,79 +321,6 @@ pub struct Update {
     pub honorific: Option<crate::conjugation::HonorificLookup>,
     pub pending: Option<Pending>,
     pub replacement: Option<Replacement>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Copula {
-    Plain,
-    PlainPast,
-    Negative,
-    NegativePast,
-    NegativeContinuative,
-    Polite,
-    PolitePast,
-    PoliteNegative,
-    PoliteNegativePast,
-}
-
-impl Copula {
-    fn from_ending(ending: &str) -> Option<Self> {
-        use Copula::*;
-        Some(match ending {
-            "だ" => Plain,
-            "だった" => PlainPast,
-            "じゃない" => Negative,
-            "じゃなかった" => NegativePast,
-            "じゃなく" => NegativeContinuative,
-            "です" => Polite,
-            "でした" => PolitePast,
-            "ではありません" => PoliteNegative,
-            "ではありませんでした" => PoliteNegativePast,
-            _ => return None,
-        })
-    }
-
-    fn inflect(self, form: usize, suffix: &str) -> Option<&'static str> {
-        use Copula::*;
-        Some(match (self, form, suffix) {
-            (Plain, 6, "た") => "だった",
-            (Plain, 0, "ない") => "じゃない",
-            (Plain, 4, "ます") => "です",
-            (PlainPast, 4, "ます") => "でした",
-            (Negative, 4, "ます") => "ではありません",
-            (NegativePast, 4, "ます") => "ではありませんでした",
-            (Plain | PlainPast, 0, "なかった")
-            | (PlainPast, 0, "ない")
-            | (Negative | NegativeContinuative, 6, "た") => "じゃなかった",
-            (Plain, 4, "") | (Plain, 6, "て") => "で",
-            (Plain | PlainPast, 6, "たら") => "だったら",
-            (Plain | PlainPast, 6, "たり") => "だったり",
-            (Plain, 8, "ば") => "なら",
-            (Plain, 7, "") => "だろう",
-            (Plain, 0, "なくて") | (Negative | NegativeContinuative, 6, "て") => "じゃなくて",
-            (Plain, 0, "ないで") => "じゃないで",
-            (Plain, 0, "なく") | (Negative | NegativeContinuative, 4, "") => "じゃなく",
-            (Plain, 0, "なければ") | (Negative | NegativeContinuative, 8, "ば") => {
-                "じゃなければ"
-            }
-            (Plain, 0, "なきゃ") => "じゃなきゃ",
-            (Negative | NegativeContinuative | NegativePast, 6, "たら") => "じゃなかったら",
-            (Negative | NegativeContinuative | NegativePast, 6, "たり") => "じゃなかったり",
-            (Polite, 6, "た") => "でした",
-            (Polite, 0, "ない") | (Polite, 4, "ません") => "ではありません",
-            (Polite, 0, "なかった")
-            | (Polite, 4, "ませんでした")
-            | (PolitePast, 0, "ない")
-            | (PoliteNegative, 6, "た") => "ではありませんでした",
-            (Polite, 6, "て") => "でして",
-            (Polite, 7, "") => "でしょう",
-            (Polite | PolitePast, 6, "たら") => "でしたら",
-            (Polite | PolitePast, 6, "たり") => "でしたり",
-            (PoliteNegative, 6, "て") => "ではありませんで",
-            (PoliteNegative | PoliteNegativePast, 6, "たら") => "ではありませんでしたら",
-            _ => return None,
-        })
-    }
 }
 
 /// Inflect a recognized copula without involving a lexical verb.
@@ -1046,51 +852,21 @@ pub fn advance(
         active_start = start;
         Some(Head::Copula(copula))
     } else if let Some(start) = copula_start
-        && matches!(
-            &text[start..],
-            "だろう" | "でしょう" | "ですね" | "だっけ？" | "じゃね？" | "ですか?"
-        )
+        && let Some(frame) = Frame::parse(&text[start..])
     {
+        // A stroke with its own noun (e.g. わけでしょう) starts a new
+        // predicate. A bare ending can modify the previous editable one.
         active_start = start;
-        // A bare sentence ending can share the previous editable predicate.
-        // A stroke with its own noun (e.g. わけでしょう) starts a new one.
-        let prediction = matches!(&text[start..], "でしょう" | "だろう");
-        let mut next = if prediction {
-            Head::Prediction(Prediction::Copula)
-        } else {
-            Head::Request
-        };
+        let mut inner = Inner::Copula;
         if start == 0
             && let Some(prev) = previous
+            && let Some(source) = frame.inner(prev)
         {
-            let joined = match prev.head {
-                Head::Verb(v) | Head::Passive { derived: v, .. } if prediction => {
-                    Some(Head::Prediction(Prediction::Verb(v)))
-                }
-                Head::Adjective(_)
-                | Head::Negative(_)
-                | Head::Modal(..)
-                | Head::Copula(Copula::Negative)
-                    if prev.text().ends_with('い') =>
-                {
-                    match text {
-                        "でしょう" | "だろう" => {
-                            Some(Head::Prediction(Prediction::Adjective))
-                        }
-                        "ですね" | "ですか?" => Some(Head::AdjectiveConfirmation),
-                        _ => None,
-                    }
-                }
-                Head::Past(..) if prediction => Some(Head::Prediction(Prediction::Past)),
-                _ => None,
-            };
-            if let Some(joined) = joined {
-                effective = word(&[prev.text(), text]).ok_or(crate::Error::Capacity)?;
-                active_start = prev.active_start;
-                next = joined;
-            }
+            effective = word(&[prev.text(), text]).ok_or(crate::Error::Capacity)?;
+            active_start = prev.active_start;
+            inner = source;
         }
-        Some(next)
+        Some(Head::Frame(frame, inner))
     } else if let Some(form) = adjective {
         active_start = segment.start;
         adjective_head(form)
