@@ -8,13 +8,15 @@ use crate::{
 mod chain;
 mod copula;
 mod grammar;
+mod projection;
 use chain::sentence::{Directive, Frame, Inner, Proposal};
 use copula::Copula;
 use grammar::Predicate;
+pub use projection::{Projection, Rewrite, adjective_stem};
 
 type Word = Text<128>;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Verb {
     layer: Layer,
     class: VerbClass,
@@ -40,7 +42,7 @@ enum Progression {
     Full,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Modal {
     Want,
     Wish,
@@ -69,12 +71,11 @@ impl Verb {
 
     fn from_stroke(text: &str, info: VerbInfo) -> Option<Self> {
         let class = info.class?;
-        let (conjugation, stem, _) =
-            Conjugation::for_emitted(class, text, info.stem_bytes, usize::from(info.form))?;
+        let source = crate::lexical::Paradigm::from_emitted(info, text)?;
         Some(Self {
             layer: Layer::Lexical,
             class,
-            lemma: word(&[stem, conjugation.dictionary_tail()])?,
+            lemma: word(&source.lemma_parts())?,
         })
     }
 
@@ -92,7 +93,7 @@ fn word(parts: &[&str]) -> Option<Word> {
     Some(result)
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Head {
     Verb(Verb),
     PhoneticVerb(Verb),
@@ -269,7 +270,7 @@ fn head(verb: Option<Verb>, form: usize, suffix: &str, text: Word) -> Option<Hea
 
 /// A trailing grammatical unit known to be contiguous with the cursor.
 /// Keep it alongside the host's history and discard it at editing boundaries.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pending {
     text: Word,
     head: Head,
@@ -307,6 +308,7 @@ impl Pending {
 #[derive(Clone, Copy, Debug)]
 pub struct Replacement {
     pub common_bytes: usize,
+    pub rewrite: Rewrite,
     text: Word,
 }
 impl Replacement {
@@ -660,7 +662,7 @@ impl Pending {
         (form, suffix): (usize, &str),
         suffix_only: bool,
         phonetic: bool,
-    ) -> Option<(Word, Option<Head>, usize, bool)> {
+    ) -> Option<(chain::Edit, Rewrite)> {
         use VerbClass::*;
         let before = &self.text()[self.active_start..];
         let active = match self.head {
@@ -671,7 +673,10 @@ impl Pending {
             _ => None,
         };
         if (verb.class, verb.lemma.as_str()) == (Suru, "する") {
-            return self.attach_form(form, suffix);
+            return Some((
+                self.attach_form(form, suffix)?,
+                Rewrite::Inflect { form: form as u8 },
+            ));
         }
         let first = active.and_then(|verb| verb.inflect(4, ""));
         let connection = Connection::for_verb(
@@ -701,10 +706,15 @@ impl Pending {
                 lemma: word(&[stem, verb.lemma.as_str()])?,
             };
             return Some((
-                text,
-                head(Some(verb), form, suffix, text),
-                0,
-                matches!((form, suffix), (4 | 5, "") | (3, "れる")),
+                (
+                    text,
+                    head(Some(verb), form, suffix, text),
+                    0,
+                    matches!((form, suffix), (4 | 5, "") | (3, "れる")),
+                ),
+                Rewrite::ReplaceEnding {
+                    stem_bytes: self.active_start + stem.len(),
+                },
             ));
         }
         let link = match (connection, self.head) {
@@ -726,6 +736,10 @@ impl Pending {
             (Connection::Honorific | Connection::Unknown, _) => return None,
         };
         let text = word(&[link.as_str(), incoming.as_str()])?;
+        let rewrite = Rewrite::Connect {
+            connection,
+            split: self.active_start + link.as_str().len(),
+        };
         if matches!(connection, Connection::TeAuxiliary) {
             let combined = Verb {
                 layer: if verb.lemma.as_str() == "いる" {
@@ -736,14 +750,20 @@ impl Pending {
                 class: verb.class,
                 lemma: word(&[link.as_str(), verb.lemma.as_str()])?,
             };
-            return Some((text, head(Some(combined), form, suffix, text), 0, false));
+            return Some((
+                (text, head(Some(combined), form, suffix, text), 0, false),
+                rewrite,
+            ));
         }
         Some((
-            text,
-            head(Some(verb), form, suffix, incoming),
-            link.as_str().len(),
-            !matches!(connection, Connection::Honorific)
-                && matches!((form, suffix), (4 | 5, "") | (3, "れる")),
+            (
+                text,
+                head(Some(verb), form, suffix, incoming),
+                link.as_str().len(),
+                !matches!(connection, Connection::Honorific)
+                    && matches!((form, suffix), (4 | 5, "") | (3, "れる")),
+            ),
+            rewrite,
         ))
     }
 }
@@ -761,6 +781,17 @@ pub fn advance(
     state = state.with_pending_sokuon(false);
     let commands = previous.is_none_or(|pending| pending.uses_commands(raw));
     let analysis = ime::analyze(raw, state, commands, rules)?;
+    advance_analyzed(raw, state, &analysis, previous)
+}
+
+/// Advance from the exact analysis used by the host, including its command
+/// policy and rule overlays. The caller must pass the state before the stroke.
+pub fn advance_analyzed(
+    raw: &str,
+    state: State,
+    analysis: &ime::Analysis,
+    previous: Option<&Pending>,
+) -> Result<Update> {
     let mut update = Update {
         honorific: analysis.honorific_lookup().copied(),
         pending: None,
@@ -871,7 +902,8 @@ pub fn advance(
         active_start = segment.start;
         adjective_head(form)
     } else if let Some(previous) = previous
-        && let Some((modified, next, offset, is_root)) = if segment.kind == SegmentKind::Particle
+        && let Some(((modified, next, offset, is_root), rewrite)) = if segment.kind
+            == SegmentKind::Particle
             && matches!(
                 previous.head,
                 Head::Verb(_)
@@ -891,9 +923,11 @@ pub fn advance(
                 text,
                 matches!(previous.head, Head::Copula(Copula::Plain)),
             )
-            .map(|text| (text, None, 0, false))
+            .map(|text| ((text, None, 0, false), Rewrite::Particle))
         } else if let Some((form, suffix)) = fixed_form {
-            previous.attach_form(form, suffix)
+            previous
+                .attach_form(form, suffix)
+                .map(|edit| (edit, Rewrite::Inflect { form: form as u8 }))
         } else {
             let suffix_only = segment.verb.is_some_and(|info| info.stem_bytes == Some(0));
             verb_form.and_then(|form| {
@@ -909,7 +943,11 @@ pub fn advance(
             .take_while(|(a, b)| a == b)
             .map(|(a, _)| a.len_utf8())
             .sum();
-        update.replacement = Some(Replacement { common_bytes, text });
+        update.replacement = Some(Replacement {
+            common_bytes,
+            text,
+            rewrite,
+        });
         effective = text;
         active_start = previous.active_start + offset;
         root = is_root;

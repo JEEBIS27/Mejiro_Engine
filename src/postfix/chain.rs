@@ -11,7 +11,7 @@ use crate::{
     ime::VerbClass,
 };
 
-type Edit = (Word, Option<Head>, usize, bool);
+pub(super) type Edit = (Word, Option<Head>, usize, bool);
 
 fn result(text: Word, next: Head) -> Edit {
     (text, Some(next), 0, false)
