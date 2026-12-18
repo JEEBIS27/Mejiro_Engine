@@ -3,6 +3,73 @@ pub use crate::honorific::{HonorificCandidate, HonorificLookup};
 pub use crate::tables::{AUXILIARIES, HASH_AUXILIARIES};
 use crate::{Error, InputMode, Result, Stroke, Text, get, ime::VerbClass, tables::*};
 
+/// Negation, tense and register on a single predicate. The grammatical
+/// scope is determined by the caller before combining these properties.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Features {
+    pub negative: bool,
+    pub past: bool,
+    pub polite: bool,
+}
+
+impl Features {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "る" | "" => Features::default(),
+            "た" | "ない" | "なかった" => Features {
+                negative: s.starts_with('な'),
+                past: s.ends_with('た'),
+                polite: false,
+            },
+            "ます" | "ました" | "ません" | "ませんでした" => Features {
+                negative: s.starts_with("ません"),
+                past: s.ends_with('た'),
+                polite: true,
+            },
+            _ => return None,
+        })
+    }
+    pub fn from_parts(form: usize, suffix: &str) -> Option<Self> {
+        let f = Self::parse(suffix)?;
+        (f.parts() == (form, suffix)).then_some(f)
+    }
+    pub fn parts(self) -> (usize, &'static str) {
+        if self.polite {
+            (4, self.polite_form().ending())
+        } else {
+            self.plain()
+        }
+    }
+
+    // Only for features sharing a single grammatical scope. A second ない
+    // over an adjective or the negative after a past creates another scope.
+    pub fn merge(self, other: Self) -> Self {
+        Self {
+            negative: self.negative || other.negative,
+            past: self.past || other.past,
+            polite: self.polite || other.polite,
+        }
+    }
+
+    pub fn polite_form(self) -> PoliteForm {
+        match (self.negative, self.past) {
+            (false, false) => PoliteForm::Present,
+            (false, true) => PoliteForm::Past,
+            (true, false) => PoliteForm::Negative,
+            (true, true) => PoliteForm::NegativePast,
+        }
+    }
+
+    pub fn plain(self) -> (usize, &'static str) {
+        match (self.negative, self.past) {
+            (false, false) => (5, ""),
+            (false, true) => (6, "た"),
+            (true, false) => (0, "ない"),
+            (true, true) => (0, "なかった"),
+        }
+    }
+}
+
 /// A polite auxiliary at the end of a grammatical stroke. Recognize the
 /// emitted suffix, so a lexical verb such as さます keeps its own paradigm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,25 +113,53 @@ impl PoliteForm {
         suffix: &str,
     ) -> Option<(&'a str, &'static str)> {
         use PoliteForm::*;
-        let ending = match (self, form, suffix) {
-            (Present | Continuative, 6, "た") => "ました",
-            (Present, 0, "ない") => "ません",
-            (Present, 0, "なかった") | (Negative, 6, "た") | (Past, 0, "ない") => {
-                "ませんでした"
+        let current = Features {
+            polite: true,
+            past: matches!(self, Past | NegativePast),
+            negative: matches!(self, Negative | NegativePast),
+        };
+        let ending = if let Some(add) = Features::from_parts(form, suffix) {
+            // A repeated tense or polarity is an outer operation, not
+            // a further inflection of this occurrence of ます.
+            if add.polite
+                || (!add.negative && !add.past)
+                || (current.past && add.past)
+                || (add.negative && (current.negative || self == Continuative))
+            {
+                return None;
             }
-            (Present | Continuative, 6, "て") => "まして",
-            (Negative, 6, "て") => "ませんで",
-            (Present | Continuative | Past, 6, "たら") => "ましたら",
-            (Present | Continuative | Past, 6, "たり") => "ましたり",
-            (Negative | NegativePast, 6, "たり") => "ませんでしたり",
-            (Negative | NegativePast, 6, "たら") | (Present, 0, "なかったら") => {
-                "ませんでしたら"
+            current.merge(add).polite_form().ending()
+        } else {
+            match (form, suffix) {
+                (6, "て") if !current.past => {
+                    if current.negative {
+                        "ませんで"
+                    } else {
+                        "まして"
+                    }
+                }
+                (6, "たら") => {
+                    if current.negative {
+                        "ませんでしたら"
+                    } else {
+                        "ましたら"
+                    }
+                }
+                (6, "たり") => {
+                    if current.negative {
+                        "ませんでしたり"
+                    } else {
+                        "ましたり"
+                    }
+                }
+                _ if self != Present => return None,
+                (0, "なかったら") => "ませんでしたら",
+                (7, "") | (4, "ましょう") => "ましょう",
+                (8, "ば") => "ますれば",
+                (10, "") => "ませ",
+                (4, "") => "まし",
+                _ => return None,
             }
-            (Present, 7, "") | (Present, 4, "ましょう") => "ましょう",
-            (Present, 8, "ば") => "ますれば",
-            (Present, 10, "") => "ませ",
-            (Present, 4, "") => "まし",
-            _ => return None,
         };
         Some((previous.strip_suffix(self.ending())?, ending))
     }

@@ -25,6 +25,7 @@
 | [キーボードへの導入](installation-keyboard.md) | Mejiro31のUF2書き込み、QMKのビルド、入力設定 |
 | [エンジンの組み込み](integration.md) | 接続層の役割、ビルド成果物、Plover・QMK・RMKへの接続 |
 | [エンジンの仕様](specification.md) | ストローク、状態、出力、履歴、容量とエラー |
+| [後付け活用の合成規則](postfix-grammar.md) | 述語の組み立て、活用の順序、語形の生成と検証 |
 | [Rust APIの使い方](rust-api.md) | プレビュー、確定入力、出力処理、acknowledge、reset |
 | [C APIの使い方](c-api.md) | ABI、構造体、プレビュー、セッション、エラーコード |
 | [実行時の辞書編集](runtime-rules.md) | 略語・動詞の登録、非表示、復元、容量と保存の役割 |
