@@ -53,6 +53,25 @@ fn main() -> mejiro_engine::Result<()> {
 
 `ime::analyze` が返す `Analysis::adjective_ending(index)` は、指定したセグメントがイ形容詞の固定語尾なら活用形を返します。`-SY`「しい」と `-SKIU`「い」は `Plain`、`-SI`・`-SIU`「しく」は `Continuative` です。右手追加音で活用すると、`-SYt`「しかった」は `Past`、`-SYnk`「しくなく」は `NegativeContinuative` になります。助詞が同じストロークにある場合も、活用情報は固定語尾のセグメントに付きます。通常の音入力や、助詞のセグメントでは `None` が返ります。
 
+## IMEで語彙指定と後付けを扱う
+
+変換中の読みを編集できるIMEでは、解析した打鍵を `postfix::advance_analyzed` に渡します。打鍵ごとのコマンド判定やユーザー辞書を反映した `ime::Analysis` をそのまま使えます。エンジンに打鍵の解析も任せる場合は `postfix::advance` を使います。
+
+1. カーソルの直前に連続して編集できる述語があれば、前回の `Pending` を渡します。削除やカーソル移動で読みとの対応が切れたら破棄します。
+2. `Update::replacement` があれば、前回の読みを `Replacement::text()` で置き換えます。末尾だけを書き換える場合は先頭の `common_bytes` バイトを残して `suffix()` を挿入します。容量エラー時は元の読みを保ちます。
+3. 語彙ごとに変換する場合は、前後の `VerbInfo` を `Replacement::project` に渡します。`stroke_split` は打鍵の境界、`lexical_split` は独立して変換する語の境界です。「続けて／いる」は二打で一語、「話し／続ける」は二打で二語です。いずれも置換後の読みの先頭からのUTF-8バイト数です。
+4. 次の打鍵に備えて `Update::pending` とその範囲を保存します。確定済みの接頭部分を除くときは `Pending::active()` を使い、変換範囲の途中で分割しないようにします。
+
+| 辞書処理 | API |
+| --- | --- |
+| 原形と送り仮名の復元 | `lexical::Paradigm::from_emitted`、`lemma_parts`、`boundary` |
+| 既存の辞書と活用種類の照合 | `lexical::DictionaryClass::evidence`、`Paradigm::accepts_lemma`。音便の裏付けが必要な場合だけ辞書を参照する関数を呼びます |
+| 登録した原形からの語形生成 | `lexical::Registration::forms` |
+| 活用後の表記の引き継ぎ | `Paradigm::reapply`。例として「効く→効かない」では「効」を保ち、「話す→放つ」では別の語彙を検索します |
+| 略語・助詞・動詞・断定表現の表記制約 | `lexicon::Constraint::accepts` |
+
+辞書ファイルの読み出し、辞書固有の品詞IDの変換、候補の順位付けと選択、選択履歴の保存は接続側で行います。
+
 ## セッションで入力とundoを扱う
 
 次は、かなを直接保存する簡単な文字列ホストです。このホストではUnicodeスカラー値1個を1単位として削除できます。

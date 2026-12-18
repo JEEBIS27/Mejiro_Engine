@@ -10,7 +10,7 @@ pub(in crate::postfix) enum Directive {
     Familiar,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::postfix) enum Inner {
     Copula,
     Verb(Verb),

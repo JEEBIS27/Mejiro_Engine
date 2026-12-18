@@ -13,6 +13,8 @@ pub mod conjugation;
 pub mod ffi;
 mod honorific;
 pub mod ime;
+pub mod lexical;
+pub mod lexicon;
 pub mod postfix;
 mod tables;
 /// Legacy name for the nonempty thumb combinations used by existing hosts.
