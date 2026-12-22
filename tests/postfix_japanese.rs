@@ -148,7 +148,7 @@ fn later_modifiers_keep_the_active_word_and_scope() {
         ("NA-KNU*/-SKI/#n-*", "つないでいる"),
         ("NA-KNU*/-ntk*/-t*", "つないでた"),
         ("NA-KNU*/-ntk*/-nt*", "つないでなかった"),
-        ("NA-KNU*/n-t*/-k*/#n-tk*/n-tk*", "つないでいました"),
+        ("NA-KNU*/#n-t*/-k*", "つないでいました"),
         ("NA-KNU*/-ntk*/-n*", "つないでない"),
         ("NA-KNU*/-ntk*/-k*", "つないでます"),
         ("NA-KNU*/-ntk*/-ntk*", "つないでて"),

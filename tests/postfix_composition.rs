@@ -120,7 +120,7 @@ fn switching_register_preserves_voicing_tense_and_politeness() {
         );
         check(
             first,
-            &["n-*/-k*/-t*/n-tk*", "-ntk*/-t*/n-tk*"],
+            &["n-*/-k*/-t*", "#n-*/-t*/-k*"],
             &format!("{te}いました"),
         );
         check(
