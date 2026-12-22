@@ -143,6 +143,11 @@ fn suru(prefix: &str, form: usize, suffix: &str) -> Option<Edit> {
     linked(prefix, as_verb("する", VerbClass::Suru)?, form, suffix)
 }
 
+// These endings attach to the actual past, even when it already carries ます.
+fn extends_past(form: usize, suffix: &str) -> bool {
+    matches!((form, suffix), (6, "たら" | "たり") | (8, "ば"))
+}
+
 pub(super) fn past_or_listing(
     before: &str,
     listing: bool,
@@ -156,6 +161,7 @@ pub(super) fn past_or_listing(
             // The typed predicate handles polite forms before reaching here.
             (4, "ます" | "ました") => return None,
             (6, "たら") => return Some(result(word(&[before, "ら"])?, Head::Tara(None))),
+            (8, "ば") => return Some(result(word(&[before, "らば"])?, Head::Conditional(None))),
             (6, "たり") => return Some(result(word(&[before, "り"])?, Head::Listing)),
             _ => {}
         }
@@ -422,7 +428,7 @@ fn courteous(
 ) -> Option<Edit> {
     use PoliteForm::*;
     if matches!(p, Past | NegativePast) {
-        if matches!((form, suffix), (6, "たら" | "たり")) {
+        if extends_past(form, suffix) {
             return past_or_listing(before, false, form, suffix);
         }
         let v = verb?;
@@ -541,9 +547,7 @@ fn copular(before: &str, copula: Copula, form: usize, suffix: &str) -> Option<Ed
         copula,
         PlainPast | NegativePast | PolitePast | PoliteNegativePast
     ) {
-        if matches!(copula, PolitePast | PoliteNegativePast)
-            && !matches!((form, suffix), (6, "たら" | "たり"))
-        {
+        if matches!(copula, PolitePast | PoliteNegativePast) && !extends_past(form, suffix) {
             return polite_past(
                 if copula == PolitePast {
                     "だった"
@@ -817,6 +821,29 @@ impl Pending {
     pub(super) fn attach_form(self, form: usize, suffix: &str) -> Option<Edit> {
         let before = &self.text()[self.active_start..];
         let unchanged = || Some((word(&[before])?, Some(self.head), 0, self.root));
+        // A verbal た/だ already has exactly the sound change required
+        // by てやる → たる / でやる → だる. Keep the resulting verb so
+        // further strokes inflect it (読んだ → 読んだります → 読んだりました).
+        // A past on an auxiliary still belongs to that auxiliary.
+        if let Head::Past(Some(v), _) = self.head {
+            if v.layer == Layer::ContractedYaru && (form, suffix) == (6, "た") {
+                return unchanged();
+            }
+            if (v.layer == Layer::Lexical
+                && matches!(
+                    (form, suffix),
+                    (5 | 7, "") | (4, "ます" | "ました" | "たい" | "ましょう")
+                ))
+                || (form, suffix) == (6, "た")
+            {
+                let contracted = Verb {
+                    lemma: word(&[before, "る"])?,
+                    class: VerbClass::GodanR,
+                    layer: Layer::ContractedYaru,
+                };
+                return conjugate(contracted, form, suffix);
+            }
+        }
         if (form, suffix) == (5, "")
             && !matches!(
                 self.head,
@@ -848,15 +875,13 @@ impl Pending {
             return change;
         }
         match self.head {
-            // A second past contracts only after verbal た/だ. Negatives,
-            // adjectives and an already contracted past carry no base verb.
+            // Adjectives and negatives carry no base verb.
             Head::Past(None, _) if (form, suffix) == (6, "た") => unchanged(),
             Head::Past(Some(verb), _) if matches!((form, suffix), (4, "ます" | "ました")) => {
                 conjugate(verb, 4, "ました")
             }
             Head::Past(None, _) if matches!((form, suffix), (4, "ます" | "ました")) => {
                 // Adjectival pasts (including 〜なかった) take です.
-                // A colloquial contraction such as したった has no ます stem.
                 if before.ends_with("かった") {
                     return Some(result(word(&[before, "です"])?, self.head));
                 }

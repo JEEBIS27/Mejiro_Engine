@@ -56,7 +56,7 @@ impl Replacement {
 
     /// Compute the new lexical constraint, including a changed conjugation
     /// class for stem reuse (話す → 放つ). Recheck the actual emitted base:
-    /// 読んだ + ます uses the continuative, while 読んだ + ない keeps んだ.
+    /// 読んだ + ます retains んだ even though ます selects a continuative.
     pub fn project(&self, previous: Option<VerbInfo>, incoming: Option<VerbInfo>) -> Projection {
         let mut p = Projection {
             verb: previous,

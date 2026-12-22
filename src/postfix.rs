@@ -27,6 +27,7 @@ struct Verb {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Layer {
     Lexical,
+    ContractedYaru,
     Progressive(Progression),
     Passive(VerbClass),
     Causative,
@@ -1004,7 +1005,7 @@ mod registered_tests {
     use std::format;
 
     #[test]
-    fn polite_after_past_matches_direct_polite_past_for_every_verb() {
+    fn past_then_polite_preserves_the_ta_or_da_of_every_registered_verb() {
         let rules = RuleStore::default();
         let state = State::default();
         for &(stem, _) in VERB_MAP {
@@ -1014,14 +1015,15 @@ mod registered_tests {
                 .pending
                 .unwrap();
             let next = translate(&past, state, true).unwrap().next;
-            let expected = translate(&format!("{stem}tk*"), state, true).unwrap();
-            for polite in ["-k*", "-tk*"] {
+            let direct = translate(&format!("{stem}tk*"), state, true).unwrap();
+            for (polite, tail) in [("-k*", "ります"), ("-tk*", "りました")] {
                 let edit = advance(polite, next, &rules, Some(&first))
                     .unwrap()
                     .replacement
                     .unwrap();
                 let actual = format!("{}{}", &first.text()[..edit.common_bytes], edit.suffix());
-                assert_eq!(actual, expected.output.text.as_str(), "{past}/{polite}");
+                assert_eq!(actual, format!("{}{tail}", first.text()), "{past}/{polite}");
+                assert_ne!(actual, direct.output.text.as_str(), "{past}/{polite}");
             }
         }
     }
@@ -1082,14 +1084,13 @@ mod registered_tests {
             }
             for key in ["", "n", "t", "k", "tk", "nt", "nk", "ntk"] {
                 let full = format!("{left}n-{right}{key}*");
-                verify(
-                    &[&format!("#{full}"), &format!("n-{key}*")],
-                    reading(&full).as_str(),
-                );
-                verify(
-                    &[&full, &format!("#n-{key}*")],
+                assert_eq!(
                     reading(&format!("#{full}")).as_str(),
+                    reading(&full).as_str()
                 );
+                if key != "n" {
+                    verify(&[&start, &format!("#n-{key}*")], reading(&full).as_str());
+                }
             }
         }
     }
@@ -1114,7 +1115,10 @@ mod registered_tests {
                 for a in keys {
                     for b in keys {
                         let postfix = format!("{hash}{a}-{b}*");
-                        if matches!(postfix.as_str(), "#-*" | "#-t*" | "#-k*" | "#k-n*") {
+                        if matches!(
+                            postfix.as_str(),
+                            "#-*" | "#-t*" | "#-k*" | "#k-n*" | "#n-n*"
+                        ) {
                             continue;
                         }
                         let single = format!("{hash}{left}{a}-{right}{b}*");
@@ -1136,7 +1140,7 @@ mod registered_tests {
                     }
                 }
             }
-            assert_eq!(count, 124);
+            assert_eq!(count, 123);
         }
     }
 }

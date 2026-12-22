@@ -232,18 +232,14 @@ mod tests {
     #[test]
     fn both_layouts_decode_to_the_same_terminals_for_every_regular_row() {
         use Auxiliary::*;
+        assert_eq!(AUXILIARIES, HASH_AUXILIARIES);
         for (aux, row) in [
             (Base, 0),
             (Progressive(Style::Full), 1),
             (Passive, 3),
             (Potential, 4),
-            (Progressive(Style::Short), 1),
         ] {
-            let layout = if aux == Progressive(Style::Short) {
-                HASH_AUXILIARIES
-            } else {
-                AUXILIARIES
-            };
+            let layout = AUXILIARIES;
             for (column, &(form, suffix)) in layout[row * 8..row * 8 + 8].iter().enumerate() {
                 let (f, s) = AUXILIARIES[column];
                 let expected = Predicate::parse(f, s).unwrap().ending;

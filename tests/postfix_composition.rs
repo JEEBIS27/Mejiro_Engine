@@ -120,12 +120,12 @@ fn switching_register_preserves_voicing_tense_and_politeness() {
         );
         check(
             first,
-            &["n-*/-k*/-t*/#n-tk*/n-tk*", "#n-*/-t*/-k*/n-tk*"],
+            &["n-*/-k*/-t*/n-tk*", "-ntk*/-t*/n-tk*"],
             &format!("{te}いました"),
         );
         check(
             first,
-            &["n-*/-n*/n-ntk*", "#n-n*/n-ntk*"],
+            &["n-*/-n*/n-ntk*", "-ntk*/-n*/n-ntk*"],
             &format!("{te}いなくて"),
         );
     }
@@ -134,7 +134,7 @@ fn switching_register_preserves_voicing_tense_and_politeness() {
 #[test]
 fn tense_and_negation_have_different_scopes_when_reversed() {
     for &(first, stem, te, negative, _) in VERBS {
-        check(first, &["-t*/-k*", "-k*/-t*"], &format!("{stem}ました"));
+        check(first, &["-k*/-t*", "-tk*"], &format!("{stem}ました"));
         check(
             first,
             &["-n*/-t*"],
@@ -146,7 +146,22 @@ fn tense_and_negation_have_different_scopes_when_reversed() {
             format!("{}た", te.strip_suffix('て').unwrap())
         };
         check(first, &["-t*/-n*/-t*"], &format!("{past}りはしなかった"));
-        check(first, &["-t*/-t*"], &format!("{past}った"));
+        for (tail, paths) in [
+            ("らば", &["-t*/-TKNA", "-t*/ntk-t*", "-STA/-TKNA"][..]),
+            ("りすれば", &["-TKNA/-t*", "-STIU/-TKNA"]),
+            ("る", &["-t*/-*"]),
+            ("った", &["-t*/-t*", "-t*/-*/-t*"]),
+            ("ります", &["-t*/-k*", "-t*/-*/-k*"]),
+            ("りました", &["-t*/-tk*", "-t*/-k*/-t*", "-t*/-t*/-k*"]),
+            ("りたい", &["-t*/nt-t*"]),
+            ("りたくない", &["-t*/nt-t*/-n*"]),
+            ("ろう", &["-t*/ntk-ntk*"]),
+            ("りましょう", &["-t*/ntk-k*", "-t*/ntk-ntk*/-k*"]),
+            ("りします", &["-t*/-STIU/-k*"]),
+            ("りしました", &["-t*/-STIU/-tk*"]),
+        ] {
+            check(first, paths, &format!("{past}{tail}"));
+        }
     }
 }
 

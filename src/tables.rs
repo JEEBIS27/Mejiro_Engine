@@ -114,12 +114,11 @@ pub const EXCEPTION_KANA: &[(&str, &str)] = &[
 pub const PARTICLE_KEY_LIST: &[&str] = &["", "n", "t", "k", "tk", "nt", "nk", "ntk"];
 pub const SECOND_SOUND_LIST: &[&str] = &["", "ん", "つ", "く", "っ", "ち", "き", "ー"];
 pub const L_PARTICLE: &[&str] = &["", "、", "に", "の", "で", "と", "を", "へ"];
-// Rows and columns both follow PARTICLE_KEY_LIST. The three empty control
-// positions and the fixed hiragana position are handled by the thumb rule.
+// Rows and columns follow PARTICLE_KEY_LIST. The thumb rule handles control keys.
 #[rustfmt::skip]
 pub(crate) const PARTICLE_GRID: [[&str; 8]; 8] = [
     ["",     "",       "は",     "が",     "も",     "。",     "、",       "って"],
-    ["",     "",       "ては",   "まで",   "ても",   "?",      "!",        ""],
+    ["",     "",       "ては",   "まで",   "ても",   "?",      "!",        "じゃ"],
     ["に",   "にして", "には",   "にたいして", "にも", "について", "にかんして", "によって"],
     ["の",   "から",   "のは",   "のが",   "ので",   "のに",   "のか",     "のを"],
     ["で",   "だけ",   "では",   "での",   "でも",   "こそ",   "しか",     "ではない"],
@@ -3522,27 +3521,9 @@ const NORMAL_ENDINGS: [(usize, &str); 64] = [
     (4, "ませんか?"),
     (7, ""),
 ];
-pub(crate) const CONTRACTED_PROGRESSIVE: [&str; 8] = [
-    "てる",
-    "てない",
-    "てた",
-    "てます",
-    "てました",
-    "てなかった",
-    "てません",
-    "てて",
-];
 
-/// Left n selects the progressive row. The remaining rows follow the normal grid.
-pub const HASH_AUXILIARIES: &[(usize, &str)] = &{
-    let mut endings = NORMAL_ENDINGS;
-    let mut right = 0;
-    while right < CONTRACTED_PROGRESSIVE.len() {
-        endings[PARTICLE_KEY_LIST.len() + right] = (6, CONTRACTED_PROGRESSIVE[right]);
-        right += 1;
-    }
-    endings
-};
+/// The reserved hash layout currently uses the ordinary verb endings.
+pub const HASH_AUXILIARIES: &[(usize, &str)] = AUXILIARIES;
 pub const DESU: &[(&str, &str)] = &[
     ("", "です"),
     ("k", "でしょう"),
