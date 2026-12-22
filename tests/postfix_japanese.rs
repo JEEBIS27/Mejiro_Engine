@@ -36,22 +36,18 @@ fn modifiers() -> Vec<(String, usize)> {
         for (l, left) in KEYS.iter().enumerate() {
             for (r, right) in KEYS.iter().enumerate() {
                 let raw = format!("{hash}{left}-{right}*");
-                if matches!(raw.as_str(), "#-*" | "#-t*" | "#-k*" | "#k-n*") {
+                if matches!(raw.as_str(), "#-*" | "#-t*" | "#-k*" | "#k-n*" | "#n-n*") {
                     continue;
                 }
-                let idx = if hash == "#" && *left == "n" {
-                    64 + r
-                } else {
-                    8 * l + r
-                };
+                let idx = 8 * l + r;
                 v.push((raw, idx));
             }
         }
     }
     for (i, raw) in ["-TKNA", "-STA", "-STIU"].iter().enumerate() {
-        v.push((raw.to_string(), 72 + i));
+        v.push((raw.to_string(), 64 + i));
     }
-    assert_eq!(v.len(), 127);
+    assert_eq!(v.len(), 126);
     v
 }
 
@@ -59,12 +55,12 @@ fn modifiers() -> Vec<(String, usize)> {
 fn kana_after_direct_and_nested_endings() {
     let mut lines = CASES.lines();
     let headers: Vec<_> = lines.next().unwrap().split('\t').skip(2).collect();
-    assert_eq!(headers.len(), 75);
+    assert_eq!(headers.len(), 67);
     let modifiers = modifiers();
     let mut seen = std::collections::BTreeSet::new();
     for (row, line) in lines.enumerate() {
         let fields: Vec<_> = line.split('\t').collect();
-        assert_eq!(fields.len(), 77);
+        assert_eq!(fields.len(), 69);
         let (start, base) = (fields[0], fields[1]);
         assert!(seen.insert(start));
         assert_eq!(type_sequence(&[start]), base, "{start}");
@@ -77,14 +73,14 @@ fn kana_after_direct_and_nested_endings() {
             );
             // The same predicate assembled one layer at a time must behave
             // exactly like its single-stroke spelling.
-            if row < 72 {
+            if row < 64 {
                 assert_eq!(
                     type_sequence(&["TKA-NA*", headers[row], modifier]),
                     expected,
                     "TKA-NA* / {} / {modifier}",
                     headers[row]
                 );
-                if row < 64 && !(8..16).contains(&row) {
+                {
                     let shifted = format!("#{start}");
                     assert_eq!(
                         type_sequence(&[&shifted, modifier]),
@@ -93,9 +89,9 @@ fn kana_after_direct_and_nested_endings() {
                     );
                 }
             }
-            if (72..80).contains(&row) {
+            if (64..72).contains(&row) {
                 for ending in ["-SKIU", "-SI", "-SIU"] {
-                    let key = format!("{ending}{}", KEYS[row - 72]);
+                    let key = format!("{ending}{}", KEYS[row - 64]);
                     let expected = if ending == "-SKIU" {
                         expected.strip_prefix('し').unwrap()
                     } else {
@@ -110,7 +106,7 @@ fn kana_after_direct_and_nested_endings() {
             }
         }
     }
-    assert_eq!(seen.len(), 96);
+    assert_eq!(seen.len(), 88);
 }
 
 #[test]
@@ -148,25 +144,34 @@ fn later_modifiers_keep_the_active_word_and_scope() {
         ("TKA-NA*/nt-t*/ntk-k*/-t*", "はなしたかったでしょう"),
         ("-SY/-TNk/-t*", "しかったでしょう"),
         ("YAU-SKN*/-ntk*/t-k*/-n*", "よまないでください"),
-        ("NA-KNU*/n-*/#n-*", "つないでる"),
-        ("NA-KNU*/-SKI/#n-*", "つないでる"),
-        ("NA-KNU*/n-t*/#n-t*", "つないでた"),
-        ("NA-KNU*/n-nt*/#n-nt*", "つないでなかった"),
+        ("NA-KNU*/-ntk*/-*", "つないでる"),
+        ("NA-KNU*/-SKI/#n-*", "つないでいる"),
+        ("NA-KNU*/-ntk*/-t*", "つないでた"),
+        ("NA-KNU*/-ntk*/-nt*", "つないでなかった"),
         ("NA-KNU*/n-t*/-k*/#n-tk*/n-tk*", "つないでいました"),
-        ("NA-KNU*/n-n*/#n-n*", "つないでない"),
-        ("NA-KNU*/n-k*/#n-k*", "つないでます"),
-        ("NA-KNU*/n-ntk*/#n-ntk*", "つないでて"),
-        ("TKNIA-KNU*/n-*/#n-*", "たべつないでる"),
+        ("NA-KNU*/-ntk*/-n*", "つないでない"),
+        ("NA-KNU*/-ntk*/-k*", "つないでます"),
+        ("NA-KNU*/-ntk*/-ntk*", "つないでて"),
+        ("TKNIA-KNU*/-ntk*/-*", "たべつないでる"),
         ("NA-KNU*/t-k*/-n*", "つながないでください"),
         ("TKA-NA*/nt-ntk*/n-*/#n-*", "はなさないでいる"),
         ("TKA-NA*/t-nk*/-n*", "はなさないでください"),
-        ("TKA-NAt*/-k*", "はなしました"),
+        ("TKA-NAt*/-TKNA", "はなしたらば"),
+        ("TKA-NAtk*/-TKNA", "はなしましたらば"),
+        ("TKA-NA*/-n*/-t*/-TKNA", "はなさなかったらば"),
+        ("-SYt/-TKNA", "しかったらば"),
+        ("-SNt/-TKNA", "だったらば"),
+        ("-TNt/-TKNA", "でしたらば"),
+        ("TKA-NAt*/-k*", "はなしたります"),
+        ("TKA-NAt*/-tk*", "はなしたりました"),
+        ("TKA-NAt*/-k*/-t*", "はなしたりました"),
+        ("TKA-NAk*/-t*", "はなしました"),
         ("TKA-NAt*/k-TN", "はなしたのです"),
-        ("TKA-NA*/-t*/-k*", "はなしました"),
-        ("-t*/-k*", "しました"),
-        ("YAU-SKN*/-t*/-k*", "よみました"),
-        ("I-K*/-t*/-k*", "いきました"),
-        ("K-*/-t*/-k*", "きました"),
+        ("TKA-NA*/-t*/-k*", "はなしたります"),
+        ("-t*/-k*", "したります"),
+        ("YAU-SKN*/-t*/-k*", "よんだります"),
+        ("I-K*/-t*/-k*", "いったります"),
+        ("K-*/-t*/-k*", "きたります"),
         ("TKA-NA*/n-t*/-k*", "はなしていました"),
         ("TKA-NA*/nk-nt*/-k*", "はなしちゃいました"),
         ("TKA-NA*/nt-t*/-t*/-k*", "はなしたかったです"),
@@ -182,14 +187,14 @@ fn later_modifiers_keep_the_active_word_and_scope() {
         ("-k*/-k*", "します"),
         ("-t*/-t*/-t*/-STA", "したったら"),
         ("YAU-SKN*/-t*/-t*", "よんだった"),
-        ("TKA-NA*/-t*/-t*/-U/-k*/-t*", "はなしました"),
-        ("TKA-NA*/-t*/-k*/-n*", "はなしたりはしません"),
+        ("TKA-NA*/-t*/-t*/-U/-k*/-t*", "はなしたりました"),
+        ("TKA-NA*/-t*/-k*/-n*", "はなしたりません"),
         ("TKA-NA*/-t*/-n*/-n*", "はなしたりはしなくない"),
         ("TKA-NA*/-n*/-t*/-t*", "はなさなかった"),
         ("-SY/-t*/-t*", "しかった"),
         ("-SN/-t*/-t*", "だった"),
         ("TKA-NA*/nt-t*/n-*/-t*", "はなしていたかった"),
-        ("TKA-NA*/nt-t*/-k*/#n-*/-t*", "はなしてたかったです"),
+        ("TKA-NA*/nt-t*/-k*/n-*/-t*", "はなしていたかったです"),
         ("TKA-NA*/ntk-ntk*/-t*/-k*", "はなしましょう"),
         ("TKA-NA*/t-nt*/t-k*", "はなしてください"),
         ("TKA-NA*/t-nt*/-k*", "はなしてくれます"),
@@ -211,8 +216,8 @@ fn later_modifiers_keep_the_active_word_and_scope() {
         ("TKA-NA*/-k*/-k*/-t*", "はなしました"),
         ("TKA-NA*/nt-t*/-k*/-t*", "はなしたかったです"),
         ("TKA-NA*/nt-t*/-n*/-k*/-t*", "はなしたくなかったです"),
-        ("TKA-NA*/n-*/#n-n*/-t*", "はなしてなかった"),
-        ("TKA-NA*/n-k*/#n-*/-t*", "はなしてました"),
+        ("TKA-NA*/-ntk*/-n*/-t*", "はなしてなかった"),
+        ("TKA-NA*/-ntk*/-k*/-t*", "はなしてました"),
         ("TKA-NA*/-t*/-n*/-t*", "はなしたりはしなかった"),
         ("TKA-NA*/-TKNA/-t*/-n*/-n*", "はなしたりしなくなければ"),
         ("-SY/-STIU/-TKNA/-n*/-n*", "しかったりしなくなければ"),
@@ -231,7 +236,7 @@ fn later_modifiers_keep_the_active_word_and_scope() {
         ("TKA-NA*/tk-*/tk-*/-n*", "はなせない"),
         ("TKA-NA*/t-*/t-*/-n*", "はなさせない"),
         ("TKA-NA*/k-*/k-*/-t*", "はなされた"),
-        ("YAU-SKN*/-ntk*/#n-*/-k*/-t*", "よんでました"),
+        ("YAU-SKN*/-ntk*/-*/-k*/-t*", "よんでました"),
         ("YAU-SKN*/nk-n*/-k*/-t*", "よんじゃいました"),
         ("YAU-SKN*/nt-ntk*/t-k*/-t*", "よまないでください"),
         ("YAU-SKN*/-n*/t-k*/-t*", "よまないでください"),
@@ -342,7 +347,7 @@ fn third_stroke_matches_japanese_paradigms() {
             }
         }
     }
-    assert_eq!(total, 93 * 75 * 75);
+    assert_eq!(total, 85 * 67 * 67);
     assert_eq!(used.len(), paradigms.len());
 }
 
@@ -369,7 +374,7 @@ fn every_pair_inside_a_later_listing() {
         ("-SN/-n*/-t*/-STIU", "じゃなかったり"),
         ("TKA-NA*/-t*/-n*/-t*/-STIU", "はなしたりはしなかったり"),
         ("TKA-NA*/-t*/-t*/-STIU", "はなしたったり"),
-        ("TKA-NA*/n-*/#n-n*/-t*/-STIU", "はなしてなかったり"),
+        ("TKA-NA*/-ntk*/-n*/-t*/-STIU", "はなしてなかったり"),
         ("TKA-NA*/nt-t*/-n*/-t*/-STIU", "はなしたくなかったり"),
     ] {
         let mut keys = path.split('/').collect::<Vec<_>>();

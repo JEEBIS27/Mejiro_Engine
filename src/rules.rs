@@ -94,9 +94,7 @@ fn thumb_output(left: &str, right: &str, shifted: bool) -> Result<Output> {
         ("", "nk", true) => output.push_text("・")?,
         ("n", "nt", true) => output.push_text("〜")?,
         ("n", "nk", true) => output.push_text("ー")?,
-        ("n", "ntk", shifted) => {
-            output.push_fixed_hiragana(if shifted { 'っ' } else { 'ん' })?;
-        }
+        ("n", "ntk", true) => output.push_fixed_hiragana('っ')?,
         _ => {
             let text = PARTICLE_GRID[particle_index(left)][particle_index(right)];
             output.context = particle_context(text);
@@ -847,6 +845,7 @@ fn command(raw: &str) -> Option<(&'static str, Key, Key)> {
     Some(match raw {
         "#-k*" => ("", SelectAlternateSystem, ImeOff),
         "#-t*" => ("", ImeOn, None),
+        "#n-n*" | "#nn*" => ("", ShiftReturn, None),
         "#k-n*" | "#kn*" => ("", CtrlReturn, None),
         "-AU" => ("", Backspace, None),
         "-IU" => ("", Delete, None),

@@ -316,14 +316,16 @@ fn thumb_controls_and_literal_kana_are_distinct_from_verb_endings() {
     for mode in [Mode::Kana, Mode::Romaji, Mode::Jis] {
         let mut state = State::default();
         state.mode = mode;
-        for (stroke, expected) in [("n-ntk", "ん"), ("#n-ntk", "っ")] {
-            let translation = preview(stroke, state);
-            assert_eq!(translation.output.text.as_str(), expected, "{stroke}");
-            assert!(!translation.next.pending_sokuon());
-        }
+        let translation = preview("#n-ntk", state);
+        assert_eq!(translation.output.text.as_str(), "っ");
+        assert!(!translation.next.pending_sokuon());
     }
     for (stroke, expected) in [
         ("-ntk", "って"),
+        ("n-ntk", "じゃ"),
+        ("tk-t", "では"),
+        ("n-ntk*", "していて"),
+        ("TKn-Sntk", "はなしじゃ"),
         ("-ntk*", "して"),
         ("ntk-nk", "なのか"),
         ("ntk-nk*", "しませんか?"),
@@ -343,7 +345,7 @@ fn particle_grid_is_explicit_in_every_context() {
     #[rustfmt::skip]
     let expected = [
         ["", "", "は", "が", "も", "。", "、", "って"],
-        ["", "", "ては", "まで", "ても", "?", "!", "ん"],
+        ["", "", "ては", "まで", "ても", "?", "!", "じゃ"],
         ["に", "にして", "には", "にたいして", "にも", "について", "にかんして", "によって"],
         ["の", "から", "のは", "のが", "ので", "のに", "のか", "のを"],
         ["で", "だけ", "では", "での", "でも", "こそ", "しか", "ではない"],
@@ -499,27 +501,31 @@ fn fixed_hiragana_is_not_transliterated_or_carried_into_the_next_stroke() {
     for mode in [Mode::Kana, Mode::Romaji, Mode::Jis] {
         let mut state = State::default();
         state.mode = mode;
-        for (stroke, punctuation, expected) in [("n-ntk", "n-nt", "ん?"), ("#n-ntk", "n-nk", "っ!")]
-        {
-            let kana = preview(stroke, state);
-            assert!(!kana.next.pending_sokuon());
-            let punctuation = preview(punctuation, kana.next);
-            assert_eq!(
-                format!(
-                    "{}{}",
-                    kana.output.text.as_str(),
-                    punctuation.output.text.as_str()
-                ),
-                expected,
-                "{mode:?}"
-            );
-        }
+        let kana = preview("#n-ntk", state);
+        assert!(!kana.next.pending_sokuon());
+        let punctuation = preview("n-nk", kana.next);
+        assert_eq!(
+            format!(
+                "{}{}",
+                kana.output.text.as_str(),
+                punctuation.output.text.as_str()
+            ),
+            "っ!",
+            "{mode:?}"
+        );
         let noun = preview("#TKn-Sntk", state);
         assert!(noun.output.text.as_str().ends_with('っ'), "{mode:?}");
         assert!(!noun.next.pending_sokuon());
     }
     let state = State::default();
-    for stroke in ["n-ntk", "#n-ntk", "#TKn-Sntk"] {
+    for stroke in ["n-ntk", "TKn-Sntk"] {
+        let analysis = ime::analyze(stroke, state, true, &RuleStore::default()).unwrap();
+        assert_eq!(
+            analysis.segments().last().unwrap().kind,
+            ime::SegmentKind::Particle
+        );
+    }
+    for stroke in ["#n-ntk", "#TKn-Sntk"] {
         let analysis = ime::analyze(stroke, state, true, &RuleStore::default()).unwrap();
         assert_eq!(
             analysis.segments().last().unwrap().kind,
@@ -841,6 +847,8 @@ fn c_runtime_uses_common_history_without_allocator() {
 #[test]
 fn special_chords_take_priority_over_postfix_edits() {
     for (stroke, keys) in [
+        ("#n-n*", &[Key::ShiftReturn][..]),
+        ("#nn*", &[Key::ShiftReturn][..]),
         ("#k-n*", &[Key::CtrlReturn][..]),
         ("#kn*", &[Key::CtrlReturn][..]),
         ("#-t*", &[Key::ImeOn][..]),
@@ -970,18 +978,9 @@ fn hash_star_thumb_chords_select_controls_or_verb_endings() {
             assert!(verb.output.operations().is_empty(), "{ordinary}");
             match raw.as_str() {
                 "#-*" => assert_eq!(t.request, Request::ToggleTyping),
-                "#-t*" | "#-k*" | "#k-n*" => {
+                "#-t*" | "#-k*" | "#k-n*" | "#n-n*" => {
                     assert!(!t.output.operations().is_empty(), "{raw}");
                     assert_eq!(preview(&raw, State::default()).output, verb.output, "{raw}");
-                }
-                _ if left == "n" => {
-                    assert_eq!(t.request, Request::Output, "{raw}");
-                    assert!(t.output.operations().is_empty());
-                    assert_eq!(
-                        t.output.text.as_str(),
-                        verb.output.text.as_str().replacen("てい", "て", 1),
-                        "{raw}"
-                    );
                 }
                 _ => {
                     assert_eq!(t.request, Request::Output, "{raw}");
@@ -992,16 +991,7 @@ fn hash_star_thumb_chords_select_controls_or_verb_endings() {
             let with_hash = translate(&format!("#{stem}"), State::default(), true).unwrap();
             assert_eq!(with_hash.request, Request::Output);
             let normal = translate(&stem, State::default(), true).unwrap().output;
-            if left == "n" {
-                assert_eq!(
-                    with_hash.output.text.as_str(),
-                    normal.text.as_str().replacen("てい", "て", 1),
-                    "{stem}"
-                );
-                assert_eq!(with_hash.output.context, normal.context);
-            } else {
-                assert_eq!(with_hash.output, normal, "{stem}");
-            }
+            assert_eq!(with_hash.output, normal, "{stem}");
         }
     }
     for raw in ["#-Yn*", "#-Yt*", "#-Yk*", "#n-Yn*", "#-Ynk*"] {

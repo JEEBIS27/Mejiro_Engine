@@ -11,7 +11,7 @@ fn hid(kind: u8, usage: u16) -> HidEvent {
 #[test]
 fn former_record_and_replay_chords_use_ordinary_translation() {
     for (thumb, ending, verb) in [
-        ("n", "してる", "うってる"),
+        ("n", "している", "うっている"),
         ("t", "させる", "うらせる"),
         ("k", "される", "うられる"),
         ("nt", "しやすい", "うりやすい"),
@@ -52,12 +52,12 @@ fn former_recording_chord_allows_postfix_and_undo() {
     session.acknowledge(first.ticket.unwrap(), 2).unwrap();
     let edit = session.process("#n-*").unwrap();
     assert_eq!(edit.erase_units, 1);
-    assert_eq!(edit.output.text.as_str(), "ってる");
-    session.acknowledge(edit.ticket.unwrap(), 3).unwrap();
+    assert_eq!(edit.output.text.as_str(), "っている");
+    session.acknowledge(edit.ticket.unwrap(), 4).unwrap();
     let undo = session.process("-U").unwrap();
     assert_eq!(undo.kind, EventKind::UndoRewrite);
     assert_eq!(undo.output.text.as_str(), "く");
-    assert_eq!(undo.erase_units, 3);
+    assert_eq!(undo.erase_units, 4);
 }
 
 #[test]

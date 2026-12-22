@@ -704,7 +704,7 @@ fn lexical_endings_with_restricted_predecessors_do_not_join_indiscriminately() {
 
 #[test]
 fn special_keys_do_not_rewrite_inflected_or_adjectival_text() {
-    for raw in ["#-t*", "#-k*", "#k-n*"] {
+    for raw in ["#-t*", "#-k*", "#k-n*", "#n-n*"] {
         for start in ["-SY", "-SKIU", "TKAn-NA*", "TKAnt-NAt*", "#TKAnt-NAn*"] {
             let mut s = Session::new();
             s.set_postfix(true);
@@ -719,7 +719,7 @@ fn special_keys_do_not_rewrite_inflected_or_adjectival_text() {
 }
 
 #[test]
-fn contracted_progressive_matches_direct_postfix_and_voiced_forms() {
+fn contracted_progressive_follows_the_te_form_including_voiced_forms() {
     for (key, tail) in [
         ("", "る"),
         ("n", "ない"),
@@ -730,17 +730,16 @@ fn contracted_progressive_matches_direct_postfix_and_voiced_forms() {
         ("nk", "ません"),
         ("ntk", "て"),
     ] {
-        for (base, stem, te) in [
-            ("TKA-NA*", "#TKAn-NA", "はなして"),
-            ("YAU-SKN*", "#YAUn-SKN", "よんで"),
-            ("KA-K", "#KAn-K", "かいて"),
-            ("K-", "#Kn-", "きて"),
-            ("I-K", "#In-K", "いって"),
+        for (base, te) in [
+            ("TKA-NA*", "はなして"),
+            ("YAU-SKN*", "よんで"),
+            ("KA-K", "かいて"),
+            ("K-", "きて"),
+            ("I-K", "いって"),
         ] {
-            let star = if base.ends_with('*') { "*" } else { "" };
-            let direct = format!("{stem}{key}{star}");
-            let modifier = format!("#n-{key}*");
-            for strokes in [&[direct.as_str()][..], &[base, modifier.as_str()]] {
+            let modifier = format!("-{key}*");
+            let strokes = [base, "-ntk*", modifier.as_str()];
+            {
                 let mut s = Session::new();
                 s.set_postfix(true);
                 let mut text = String::new();
@@ -752,12 +751,11 @@ fn contracted_progressive_matches_direct_postfix_and_voiced_forms() {
         }
     }
     for (strokes, expected) in [
-        (&["#nn*"][..], "してない"),
-        (&["#TKAn-NA*", "-t*"], "はなしてた"),
-        (&["YAU-SKN*", "#n-*", "-k*", "-t*"], "よんでました"),
-        (&["TKA-NAt*", "#n-n*"], "はなしたりしてない"),
-        (&["TKA-NA*", "-STIU", "#n-k*"], "はなしたりしてます"),
-        (&["YAU-SKNntk*", "#n-n*"], "よんでない"),
+        (&["#TKAn-NA*", "-t*"][..], "はなしていた"),
+        (&["YAU-SKN*", "-ntk*", "-k*", "-t*"], "よんでました"),
+        (&["TKA-NAt*", "-ntk*", "-n*"], "はなしたりしてない"),
+        (&["TKA-NA*", "-STIU", "-ntk*", "-k*"], "はなしたりしてます"),
+        (&["YAU-SKNntk*", "-n*"], "よんでない"),
     ] {
         let mut s = Session::new();
         s.set_postfix(true);

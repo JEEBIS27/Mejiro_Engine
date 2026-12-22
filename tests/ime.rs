@@ -837,7 +837,7 @@ fn honorific_dictionary_keeps_distinct_outputs_and_filters_source_senses() {
 
 #[cfg(feature = "reverse")]
 #[test]
-fn reverse_finds_contracted_progressives_as_verbs() {
+fn reverse_does_not_offer_retired_hash_progressives() {
     use mejiro_engine::reverse::{Kind, lookup};
     let rules = RuleStore::default();
     for (text, stroke) in [
@@ -848,7 +848,7 @@ fn reverse_finds_contracted_progressives_as_verbs() {
     ] {
         let result = lookup(text, &[], &rules).unwrap();
         assert!(
-            result
+            !result
                 .all
                 .iter()
                 .any(|c| c.strokes == stroke && c.segments.iter().any(|s| s.kind == Kind::Verb)),
