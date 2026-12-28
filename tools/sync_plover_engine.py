@@ -12,7 +12,7 @@ parser.add_argument("plover_root", type=Path)
 args = parser.parse_args()
 source = Path(__file__).resolve().parents[1]
 target = args.plover_root.resolve() / "vendor" / "mejiro-engine"
-files = [Path("Cargo.toml"), Path("Cargo.lock"), Path("LICENSE"),
+files = [Path("Cargo.toml"), Path("Cargo.lock"), Path("LICENSE"), Path("src/compound_pairs.tsv"),
          Path("native/Cargo.toml"), Path("native/mejiro.h")]
 files += [p.relative_to(source) for folder in ("src", "native/src")
           for p in sorted((source / folder).rglob("*.rs"))]
