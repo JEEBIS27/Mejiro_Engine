@@ -164,6 +164,7 @@ fn main() -> mejiro_engine::Result<()> {
 ```
 
 `Mode::Jis` を選ぶ場合も同じです。`set_typing_mode(Mode::Kana)` はエラーになります。
+促音の保留中に `#-*` を打つと、切り替え前の形式で「っ」を出す `Emit` イベントが返ります。プレビューでも `Request::ToggleTyping` に出力を伴います。保留中に直接 `set_typing_mode` で別の形式を選ぶと `InvalidState` が返るので、先に `#-*` を処理します。
 上記は変換結果を調べる例です。実際に出力して履歴を使う場合は、送信後に削除単位も登録します。
 
 ## そのほかの操作

@@ -18,6 +18,43 @@ fn text<const H: usize>(session: &Session<H>, stroke: &str) -> String {
 }
 
 #[test]
+fn input_mode_selectors_cannot_use_dictionary_slots() {
+    let mut session = Session::<2>::new();
+    let event = session.process("KI-").unwrap();
+    session.acknowledge(event.ticket.unwrap(), 1).unwrap();
+    let before = session.state();
+    for key in [
+        "#STKNYIAUntk-",
+        "#STKNYIAUntk",
+        "-STKNYIAUntk*",
+        "#STKNYIAUntk-STKNYIAUntk*",
+        "#STKNYIAUntkSTKNYIAUntk*",
+    ] {
+        assert_eq!(
+            session.set_rule(RuleKind::User, key, "犬", "", Context::Unknown),
+            Err(Error::InvalidStroke),
+            "{key}"
+        );
+        assert_eq!(
+            session.hide_rule(RuleKind::User, key),
+            Err(Error::InvalidStroke)
+        );
+        assert_eq!(
+            session.clear_rule(RuleKind::User, key),
+            Err(Error::InvalidStroke)
+        );
+        assert!(session.rules().is_empty());
+        assert_eq!(session.state(), before);
+        assert_eq!(session.history_len(), 1);
+    }
+    // The same keys without the mode symbol are ordinary two-hand input.
+    session
+        .set_rule(RuleKind::User, "STKNYIAUntk-", "犬", "", Context::Unknown)
+        .unwrap();
+    assert_eq!(text(&session, "STKNYIAUntk-"), "犬");
+}
+
+#[test]
 fn user_rule_set_hide_restore_and_capacity_are_atomic() {
     let mut session = Session::<2>::new();
     let baseline = text(&session, "KA-");

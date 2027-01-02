@@ -166,9 +166,42 @@ fn tense_and_negation_have_different_scopes_when_reversed() {
 }
 
 #[test]
+fn explicit_adjective_continuatives_keep_suru_as_the_next_predicate() {
+    for (stem, ending, base) in [
+        ("TA-NAU", "-SI", "たのしく"),
+        ("TA-NAU", "-SIU", "たのしく"),
+        ("TA-NAU", "-SY/ntk-*", "たのしく"),
+        ("TA-NAU", "-SYntk/ntk-*", "たのしく"),
+        ("YA-SU", "-SKIU/ntk-*", "やすく"),
+        ("YA-SU", "-SKIU/-k*/ntk-*", "やすく"),
+    ] {
+        for (direct, staged, tail) in [
+            ("-k*", "-*/-k*", "します"),
+            ("-t*", "-*/-t*", "した"),
+            ("-ntk*", "-*/-ntk*", "して"),
+            ("-n*", "-*/-n*", "しない"),
+            ("-tk*", "-k*/-t*", "しました"),
+            ("tk-*", "-*/tk-*", "できる"),
+            ("-k*/-U/-n*", "-n*/-U/-n*", "しない"),
+        ] {
+            check(
+                stem,
+                &[&format!("{ending}/{direct}"), &format!("{ending}/{staged}")],
+                &format!("{base}{tail}"),
+            );
+        }
+    }
+    check("TA-NAU", &["-SY/-k*"], "たのしいです");
+    check("TA-NAU", &["-SY/-n*", "-SIn"], "たのしくない");
+    check("TA-NAU", &["-SY/-t*", "-SIUt"], "たのしかった");
+    check("TA-NAU", &["-SY/-ntk*", "-SIntk"], "たのしくて");
+    check("TA-NAU", &["-SYnk/-ntk*"], "たのしくなくて");
+    check("YA-SU", &["-SKIU/-k*"], "やすいです");
+}
+
+#[test]
 fn adjective_and_copula_endings_keep_their_scope_across_multiple_rewrites() {
-    // Only しい and い can precede ですか directly. The しく strokes
-    // first need an inflection such as しくない.
+    // Only しい and い can precede ですか directly.
     for (first, prefix) in [("-SY", "し"), ("-SKIU", "")] {
         check(
             first,
@@ -182,11 +215,13 @@ fn adjective_and_copula_endings_keep_their_scope_across_multiple_rewrites() {
         );
     }
     for (first, prefix) in [("-SY", "し"), ("-SKIU", ""), ("-SI", "し"), ("-SIU", "し")] {
-        check(
-            first,
-            &["-STA/-TKNA", "-t*/-STA/-TKNA"],
-            &format!("{prefix}かったらば"),
-        );
+        let past = if matches!(first, "-SI" | "-SIU") {
+            format!("{prefix}くしたらば")
+        } else {
+            format!("{prefix}かったらば")
+        };
+        check(first, &["-t*/-STA/-TKNA"], &past);
+        check(first, &["-STA/-TKNA"], &format!("{prefix}かったらば"));
         check(
             first,
             &["-STIU/-TKNA/-n*/-n*"],

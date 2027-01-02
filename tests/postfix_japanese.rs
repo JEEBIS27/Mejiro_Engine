@@ -57,6 +57,7 @@ fn kana_after_direct_and_nested_endings() {
     let headers: Vec<_> = lines.next().unwrap().split('\t').skip(2).collect();
     assert_eq!(headers.len(), 67);
     let modifiers = modifiers();
+    let paradigms = read_paradigms(&headers);
     let mut seen = std::collections::BTreeSet::new();
     for (row, line) in lines.enumerate() {
         let fields: Vec<_> = line.split('\t').collect();
@@ -92,10 +93,12 @@ fn kana_after_direct_and_nested_endings() {
             if (64..72).contains(&row) {
                 for ending in ["-SKIU", "-SI", "-SIU"] {
                     let key = format!("{ending}{}", KEYS[row - 64]);
-                    let expected = if ending == "-SKIU" {
-                        expected.strip_prefix('し').unwrap()
-                    } else {
-                        expected
+                    let expected = match (ending, row) {
+                        ("-SKIU", _) => expected.strip_prefix('し').unwrap(),
+                        // Bare -SI and -SIU specify しく. With a thumb
+                        // they select the same adjective ending as -SY.
+                        ("-SI" | "-SIU", 64) => paradigms["しく"][*col],
+                        _ => expected,
                     };
                     assert_eq!(
                         type_sequence(&[&key, modifier]),

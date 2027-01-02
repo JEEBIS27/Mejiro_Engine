@@ -137,7 +137,8 @@ fn copulas_and_explicit_adjective_endings_take_postfix_forms() {
         (&["-SY", "-t*"], "しかった"),
         (&["-SYt", "-STIU"], "しかったり"),
         (&["-SKIUntk"], "くて"),
-        (&["-SY", "ntk-*", "-n*", "-t*"], "しくなかった"),
+        (&["-SY", "ntk-*", "-n*", "-t*"], "しくしなかった"),
+        (&["-SY", "-n*", "-t*"], "しくなかった"),
         (&["-SKIU", "-ntk*"], "くて"),
         (&["-SKIU", "ntk-t*"], "ければ"),
     ] {
@@ -327,8 +328,8 @@ fn particle_postfix_preserves_explicit_forms_across_the_particle_table() {
 }
 
 #[test]
-fn explicit_adjective_endings_have_matching_inflection_paradigms() {
-    for (input_ending, stem) in [("-SY", "し"), ("-SKIU", ""), ("-SI", "し"), ("-SIU", "し")] {
+fn plain_adjective_endings_have_matching_inflection_paradigms() {
+    for (input_ending, stem) in [("-SY", "し"), ("-SKIU", "")] {
         for (modifier, expected) in [
             ("ntk-*", "く"),
             ("-n*", "くない"),
@@ -765,4 +766,51 @@ fn contracted_progressive_follows_the_te_form_including_voiced_forms() {
         }
         assert_eq!(text, expected, "{strokes:?}");
     }
+}
+
+#[test]
+fn explicit_continuatives_survive_the_next_verb() {
+    for (path, expected) in [
+        ("TKIntk-K/TUntk-KN/TNIA-*", "ひきつぎできる"),
+        ("TKIntk-K/TUntk-KN/TNIA-*/-k*", "ひきつぎできます"),
+        ("TKIntk-K/TUntk-KN/TNIA-*/-n*", "ひきつぎできない"),
+        (
+            "TKIntk-K/TUntk-KN/TNIA-*/-k*/-U/-U/TNIA-*",
+            "ひきつぎできる",
+        ),
+        ("TKIntk-K/TUntk-KN/-*", "ひきつぎする"),
+        ("TKIntk-K/TUntk-KN/-k*", "ひきつぎします"),
+        ("TKIntk-K/TUntk-KN/tk-*", "ひきつぎできる"),
+        ("TKIntk-KNU*/tk-*/-k*", "ひきつぎできます"),
+        ("YAUntk-SKN*/KAntk-K", "よみかき"),
+        ("KAntk-S/KAntk-STI*/TNIA-*", "かしかりできる"),
+        ("AU-/SKNAntk-T/I-TNA*", "おまちいただく"),
+        ("AU-/NIAntk-*/-k*", "おねがいします"),
+        ("NUntk-KN/ntk-KI*", "ぬぎき"),
+        ("SKNAU-T*/KA-IA*", "もちかえる"),
+        ("TKI-K/TU-KN/TNIA-*", "ひきついでできる"),
+        ("TKA-NA*/-SKNI", "はなしてみる"),
+        ("TKA-NA*/-k*", "はなします"),
+        ("TKA-NA*/ntk-*/TNIA-*", "はなしできる"),
+        ("TKAntk-NA*/A-U/-t*", "はなしあった"),
+    ] {
+        let mut session = Session::new();
+        session.set_postfix(true);
+        let mut text = String::new();
+        for stroke in path.split('/') {
+            apply(&mut text, input(&mut session, stroke));
+        }
+        assert_eq!(text, expected, "{path}");
+    }
+}
+
+#[test]
+fn explicit_continuatives_do_not_capture_cursor_commands() {
+    let mut session = Session::new();
+    session.set_postfix(true);
+    input(&mut session, "TKIntk-KNU*");
+    let event = input(&mut session, "-K");
+    assert_eq!(event.erase_units, 0);
+    assert_eq!(event.output.operations()[0].key, mejiro_engine::Key::Right);
+    assert!(session.acknowledged_postfix().is_none());
 }

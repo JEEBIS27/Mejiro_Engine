@@ -720,6 +720,133 @@ fn sokuon_flushes_before_key_operations_and_can_be_undone() {
     assert!(s.state().pending_sokuon());
 }
 #[test]
+fn sokuon_stops_before_commands_without_changing_their_canonical_text() {
+    for (mode, tsu, ta) in [(Mode::Romaji, "ltsu", "ta"), (Mode::Jis, "Z", "q")] {
+        for (key, literal, operation) in [
+            ("-YI", "（", None),
+            ("-K", "", Some(Key::Right)),
+            ("-AU", "", Some(Key::Backspace)),
+            ("-KNA", "「」", Some(Key::Left)),
+            ("#-k*", "", Some(Key::SelectAlternateSystem)),
+        ] {
+            let mut session = Session::<4>::new();
+            session.set_postfix(true);
+            session.set_typing_mode(mode).unwrap();
+            input(&mut session, "#-*");
+            input(&mut session, "KAtk-");
+            let state = session.state();
+            assert!(state.pending_sokuon());
+            let a = ime::analyze(key, state, true, session.rules()).unwrap();
+            assert_eq!(a.canonical_text.as_str(), literal, "{key}");
+            // The firmware counts the previous stroke's pending kana separately.
+            let mut kana = state;
+            kana.mode = Mode::Kana;
+            let probe = translate(key, kana, true).unwrap();
+            assert_eq!(probe.output.text.as_str(), literal, "{key}");
+            let preview = session.preview(key, true).unwrap();
+            assert_eq!(session.state(), state);
+            assert_eq!(a.translation.output, preview.output);
+            let command = input(&mut session, key);
+            assert_eq!(command.output, preview.output);
+            assert_eq!(command.output.text.as_str(), format!("{tsu}{literal}"));
+            if let Some(key) = operation {
+                assert_eq!(
+                    command.output.operations()[0],
+                    Operation {
+                        key,
+                        byte_offset: tsu.len() + literal.len()
+                    }
+                );
+                assert_eq!(session.history_len(), 0);
+            } else {
+                input(&mut session, "-U");
+                assert!(session.state().pending_sokuon());
+                input(&mut session, key);
+            }
+            assert!(!session.state().pending_sokuon());
+            assert_eq!(input(&mut session, "TA-").output.text.as_str(), ta);
+        }
+    }
+}
+
+#[test]
+fn sokuon_is_emitted_in_the_old_mode_before_switching() {
+    for (mode, tsu, ta) in [(Mode::Romaji, "ltsu", "ta"), (Mode::Jis, "Z", "q")] {
+        for toggle in ["#-*", "#*"] {
+            let mut session = Session::<4>::new();
+            session.set_typing_mode(mode).unwrap();
+            input(&mut session, toggle);
+            input(&mut session, "KAtk-");
+            let preview = session.preview(toggle, true).unwrap();
+            assert_eq!(preview.request, Request::ToggleTyping);
+            assert_eq!(preview.output.text.as_str(), tsu);
+            assert!(!preview.next.pending_sokuon());
+            let event = input(&mut session, toggle);
+            assert_eq!(event.kind, EventKind::Emit);
+            assert_eq!(event.output, preview.output);
+            assert_eq!(event.inserted_units, Some(1));
+            assert_eq!(session.state().mode, Mode::Kana);
+            assert!(!session.state().pending_sokuon());
+            assert_eq!(input(&mut session, "KA-").output.text.as_str(), "か");
+            assert_eq!(input(&mut session, toggle).kind, EventKind::Control);
+            assert_eq!(input(&mut session, "TA-").output.text.as_str(), ta);
+        }
+        let mut session = Session::<4>::new();
+        session.set_typing_mode(mode).unwrap();
+        input(&mut session, "#-*");
+        input(&mut session, "KAtk-");
+        input(&mut session, "#-*");
+        input(&mut session, "-U");
+        assert_eq!(session.state().mode, Mode::Kana);
+        assert!(!session.state().pending_sokuon());
+    }
+}
+
+#[test]
+fn pending_sokuon_cannot_be_reassigned_to_a_new_typing_mode_or_later_word() {
+    let mut session = Session::<4>::new();
+    input(&mut session, "#-*");
+    input(&mut session, "KAtk-");
+    let before = session.state();
+    assert_eq!(session.set_typing_mode(Mode::Jis), Err(Error::InvalidState));
+    assert_eq!(session.state(), before);
+    assert_eq!(input(&mut session, "#").output.text.as_str(), "ltsuka");
+    assert!(!session.state().pending_sokuon());
+    input(&mut session, "-U");
+    assert_eq!(session.state(), before);
+    assert_eq!(input(&mut session, "#-*").output.text.as_str(), "ltsu");
+    session.set_typing_mode(Mode::Jis).unwrap();
+    input(&mut session, "#-*");
+    assert_eq!(input(&mut session, "TA-").output.text.as_str(), "q");
+}
+
+#[test]
+fn sokuon_stops_at_explicit_hand_selection_and_one_hand_backspace() {
+    for (select, key, backspace) in [
+        ("#STKNYIAUntk-", "KAtk-", "#AU-"),
+        ("-STKNYIAUntk*", "-KAtk", "-AU*"),
+    ] {
+        let mut s = Session::<4>::new();
+        input(&mut s, "#-*");
+        input(&mut s, "KAtk-");
+        assert_eq!(input(&mut s, select).output.text.as_str(), "ltsu");
+        assert!(!s.state().pending_sokuon());
+        assert_eq!(input(&mut s, key).output.text.as_str(), "ka");
+        let e = input(&mut s, backspace);
+        assert_eq!(e.output.text.as_str(), "ltsu");
+        assert_eq!(
+            e.output.operations()[0],
+            Operation {
+                key: Key::Backspace,
+                byte_offset: 4
+            }
+        );
+        assert!(!s.state().pending_sokuon());
+        assert_eq!(s.history_len(), 0);
+    }
+}
+
+#[test]
 fn stn_without_vowel_emits_only_extra_sound() {
     for (raw, kana, romaji) in [
         ("STN-", "", ""),
